@@ -148,6 +148,81 @@
             </div>
           </div>
 
+          <!-- THÔNG TIN NGUỒN GỐC & TRUY XUẤT XUẤT XỨ -->
+          <div class="bg-gradient-to-br from-emerald-50/90 to-teal-50/60 p-4 md:p-5 rounded-2xl border border-emerald-200/90 mb-6 space-y-3.5 shadow-xs">
+            <div class="flex items-center justify-between gap-2 flex-wrap border-b border-emerald-200/70 pb-2.5">
+              <div class="flex items-center gap-2 text-emerald-900 font-label-bold text-sm">
+                <span class="material-symbols-outlined text-emerald-600 text-[20px]">verified_user</span>
+                <span>Nguồn gốc & Truy xuất xuất xứ</span>
+              </div>
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-xs">
+                <span class="material-symbols-outlined text-[13px]">workspace_premium</span>
+                <c:out value="${not empty product.certification ? product.certification : 'Kiểm định ATVSTP'}"/>
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div class="flex items-start gap-2.5 bg-white/80 p-2.5 rounded-xl border border-emerald-100">
+                <span class="material-symbols-outlined text-emerald-600 text-[18px] mt-0.5 flex-shrink-0">location_on</span>
+                <div class="min-w-0">
+                  <span class="text-[11px] text-emerald-700/80 block font-medium">Xuất xứ / Vùng trồng</span>
+                  <span class="font-bold text-on-surface block">
+                    <c:out value="${not empty product.origin ? product.origin : 'Tuyển chọn trực tiếp Fruitables'}"/>
+                  </span>
+                </div>
+              </div>
+
+              <div class="flex items-start gap-2.5 bg-white/80 p-2.5 rounded-xl border border-emerald-100">
+                <span class="material-symbols-outlined text-emerald-600 text-[18px] mt-0.5 flex-shrink-0">agriculture</span>
+                <div class="min-w-0">
+                  <span class="text-[11px] text-emerald-700/80 block font-medium">Nhà vườn / Đơn vị SX</span>
+                  <span class="font-bold text-on-surface block">
+                    <c:choose>
+                      <c:when test="${not empty product.farmName}"><c:out value="${product.farmName}"/></c:when>
+                      <c:when test="${not empty product.latestSupplierName}"><c:out value="${product.latestSupplierName}"/></c:when>
+                      <c:otherwise>Đối tác nông trại đạt chuẩn</c:otherwise>
+                    </c:choose>
+                  </span>
+                </div>
+              </div>
+
+              <div class="flex items-start gap-2.5 bg-white/80 p-2.5 rounded-xl border border-emerald-100 sm:col-span-2">
+                <span class="material-symbols-outlined text-emerald-600 text-[18px] mt-0.5 flex-shrink-0">eco</span>
+                <div class="min-w-0">
+                  <span class="text-[11px] text-emerald-700/80 block font-medium">Thu hoạch & Quy chuẩn kiểm định</span>
+                  <span class="font-semibold text-on-surface block">
+                    <c:out value="${not empty product.harvestInfo ? product.harvestInfo : 'Kiểm tra chất lượng đầu vào nghiêm ngặt trước khi giao tới khách hàng'}"/>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <c:if test="${not empty product.latestSupplierName || not empty product.latestReceiptCode}">
+              <div class="pt-2.5 border-t border-emerald-200/70 text-[11px] text-emerald-900 flex flex-col gap-1 bg-white/60 p-2.5 rounded-xl">
+                <div class="font-bold flex items-center gap-1.5 text-emerald-800">
+                  <span class="material-symbols-outlined text-[15px]">qr_code_2</span>
+                  <span>Hồ sơ truy xuất lô nhập kho thực tế:</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-on-surface-variant">
+                  <c:if test="${not empty product.latestReceiptCode}">
+                    <span>Mã lô: <strong class="font-mono text-emerald-800"><c:out value="${product.latestReceiptCode}"/></strong></span>
+                  </c:if>
+                  <c:if test="${not empty product.latestImportDate}">
+                    <span>Ngày nhập: <strong class="text-on-surface"><fmt:formatDate value="${product.latestImportDate}" pattern="dd/MM/yyyy"/></strong></span>
+                  </c:if>
+                  <c:if test="${not empty product.latestSupplierName}">
+                    <span>Nhà cung cấp: <strong class="text-on-surface"><c:out value="${product.latestSupplierName}"/></strong></span>
+                  </c:if>
+                </div>
+                <c:if test="${not empty product.latestSupplierAddress}">
+                  <div class="text-on-surface-variant">
+                    Địa chỉ đơn vị cung ứng: <span class="text-on-surface"><c:out value="${product.latestSupplierAddress}"/></span>
+                  </div>
+                </c:if>
+              </div>
+            </c:if>
+          </div>
+
           <div class="bg-surface-container-low p-4 rounded-xl border border-surface-variant mb-8 space-y-2.5">
             <div class="flex items-center gap-3 text-xs text-on-surface">
               <span class="material-symbols-outlined text-primary text-base">local_shipping</span>
@@ -162,7 +237,11 @@
             </div>
             <div class="flex items-center gap-3 text-xs text-on-surface">
               <span class="material-symbols-outlined text-emerald-600 text-base">verified</span>
-              <span>100% nông sản sạch VietGAP/GlobalGAP - Đổi trả trong 24h nếu dập hỏng</span>
+              <span>
+                Cam kết minh bạch nguồn gốc
+                <c:if test="${not empty product.origin}">(<c:out value="${product.origin}"/>)</c:if>
+                - Đổi trả trong 24h nếu dập hỏng
+              </span>
             </div>
           </div>
 
@@ -359,9 +438,55 @@
             </div>
           </div>
 
-          <!-- Danh sách Comment (Bên Phải) - ĐÃ BỔ SUNG AVATAR & ẢNH ĐƠN HÀNG THỰC TẾ -->
+          <!-- Danh sách Comment (Bên Phải) - Phân tích tổng hợp chỉ hiển thị cho Admin & Nhân viên -->
           <div class="lg:col-span-2">
-            <h3 class="font-headline-md text-xl mb-6 text-on-surface">Khách hàng đánh giá</h3>
+            <h3 class="font-headline-md text-xl mb-4 text-on-surface flex items-center gap-2 flex-wrap">
+              <c:choose>
+                <c:when test="${isInternalStaff}">
+                  <span>Khách hàng đánh giá &amp; Phân tích tổng hợp</span>
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
+                    Nội bộ: Admin / Nhân viên
+                  </span>
+                </c:when>
+                <c:otherwise>
+                  <span>Khách hàng đánh giá</span>
+                </c:otherwise>
+              </c:choose>
+            </h3>
+
+            <c:if test="${isInternalStaff and not empty reviewSummary and reviewSummary.totalReviews > 0}">
+              <div class="mb-6 p-5 rounded-2xl bg-gradient-to-r from-emerald-50/80 via-teal-50/60 to-sky-50/70 border border-emerald-200 shadow-xs space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-4">
+                  <div class="flex items-center gap-3">
+                    <div class="px-3.5 py-2 rounded-2xl bg-white border border-emerald-200 text-center shadow-2xs">
+                      <div class="text-2xl font-black text-emerald-700">${reviewSummary.avgRating} ⭐</div>
+                      <div class="text-[11px] font-bold text-on-surface-variant">${reviewSummary.totalReviews} đánh giá</div>
+                    </div>
+                    <div class="text-xs space-y-1">
+                      <div class="font-bold text-on-surface flex items-center gap-1.5">
+                        <span class="material-symbols-outlined text-emerald-600 text-base">insights</span>
+                        <span>Tổng hợp đánh giá thực tế từ khách mua hàng (Chỉ nội bộ xem)</span>
+                      </div>
+                      <div class="text-on-surface-variant">
+                        5⭐: <strong>${reviewSummary.star5Count}</strong> |
+                        4⭐: <strong>${reviewSummary.star4Count}</strong> |
+                        3⭐: <strong>${reviewSummary.star3Count}</strong> |
+                        1-2⭐: <strong>${reviewSummary.star1Count + reviewSummary.star2Count}</strong>
+                        <span class="ml-2 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">
+                          ${reviewSummary.positiveRate}% Hài lòng
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="text-xs text-slate-700 bg-white/80 p-3 rounded-xl border border-emerald-100 space-y-1">
+                  <div><strong class="text-emerald-700">👍 Điểm nổi bật khách khen:</strong> <c:out value="${reviewSummary.praisedKeywords}"/></div>
+                  <c:if test="${reviewSummary.negativeCount > 0}">
+                    <div><strong class="text-amber-700">📌 Ghi nhận góp ý:</strong> <c:out value="${reviewSummary.complainedKeywords}"/></div>
+                  </c:if>
+                </div>
+              </div>
+            </c:if>
 
             <c:choose>
               <c:when test="${not empty reviews}">

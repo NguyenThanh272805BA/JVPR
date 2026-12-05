@@ -16,6 +16,9 @@ import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class InventoryAgentServiceImpl implements IInventoryAgentService {
 
@@ -27,10 +30,11 @@ public class InventoryAgentServiceImpl implements IInventoryAgentService {
     private final Gson gson;
 
     // Cache phân tích AI theo chữ ký tồn kho để tránh gọi Gemini lặp lại khi reload
-    private static String cachedSignature = "";
-    private static long cachedAiTimestamp = 0L;
-    private static Map<Long, Map<String, String>> cachedAiNarratives = new HashMap<>();
-    private static boolean lastUsedAiLlm = false;
+    private static volatile String cachedSignature = "";
+    private static volatile long cachedAiTimestamp = 0L;
+    private static volatile Map<Long, Map<String, String>> cachedAiNarratives = new HashMap<>();
+    private static volatile boolean lastUsedAiLlm = false;
+    private static final AtomicBoolean AI_REFRESH_IN_PROGRESS = new AtomicBoolean(false);
 
     public InventoryAgentServiceImpl() {
         this.geminiService = new GeminiServiceImpl();
@@ -78,14 +82,15 @@ public class InventoryAgentServiceImpl implements IInventoryAgentService {
             ORDER BY p.stock DESC, p.price DESC
         """;
 
-        try (Connection conn = DBConnectionUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-
-            while (rs.next()) {
-                ClearanceRecommendationDTO dto = evaluateProductRisk(conn, rs);
-                if (dto != null) {
-                    candidates.add(dto);
+        try (Connection conn = DBConnectionUtil.getConnection()) {
+            Set<String> activeClearCoupons = loadActiveClearanceCoupons(conn);
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    ClearanceRecommendationDTO dto = evaluateProductRisk(rs, activeClearCoupons);
+                    if (dto != null) {
+                        candidates.add(dto);
+                    }
                 }
             }
         } catch (Exception e) {
@@ -109,7 +114,25 @@ public class InventoryAgentServiceImpl implements IInventoryAgentService {
         return topList;
     }
 
-    private ClearanceRecommendationDTO evaluateProductRisk(Connection conn, ResultSet rs) throws Exception {
+    private Set<String> loadActiveClearanceCoupons(Connection conn) {
+        Set<String> active = new HashSet<>();
+        String checkSql = "SELECT code, status, end_date FROM coupons WHERE code LIKE 'CLEAR-P%'";
+        try (PreparedStatement ps = conn.prepareStatement(checkSql);
+             ResultSet rs = ps.executeQuery()) {
+            Timestamp now = new Timestamp(System.currentTimeMillis());
+            while (rs.next()) {
+                boolean isActive = rs.getBoolean("status");
+                Timestamp endDate = rs.getTimestamp("end_date");
+                if (isActive && (endDate == null || endDate.after(now))) {
+                    String code = rs.getString("code");
+                    if (code != null) active.add(code.trim().toUpperCase());
+                }
+            }
+        } catch (Exception ignored) {}
+        return active;
+    }
+
+    private ClearanceRecommendationDTO evaluateProductRisk(ResultSet rs, Set<String> activeClearCoupons) throws Exception {
         long id = rs.getLong("id");
         String name = rs.getString("name");
         double price = rs.getDouble("price");
@@ -193,21 +216,8 @@ public class InventoryAgentServiceImpl implements IInventoryAgentService {
 
         String couponCode = "CLEAR-P" + id + "-" + discountPercent;
 
-        // Kiểm tra trong CSDL xem mã giảm giá này đã được kích hoạt và còn hiệu lực chưa
-        String status = "PENDING";
-        String checkSql = "SELECT status, end_date FROM coupons WHERE code = ?";
-        try (PreparedStatement checkPs = conn.prepareStatement(checkSql)) {
-            checkPs.setString(1, couponCode);
-            try (ResultSet checkRs = checkPs.executeQuery()) {
-                if (checkRs.next()) {
-                    boolean active = checkRs.getBoolean("status");
-                    Timestamp endDate = checkRs.getTimestamp("end_date");
-                    if (active && (endDate == null || endDate.after(new Timestamp(System.currentTimeMillis())))) {
-                        status = "ACTIVATED";
-                    }
-                }
-            }
-        } catch (Exception ignored) {}
+        // Kiểm tra trong tập mã đã nạp một lần từ CSDL
+        String status = activeClearCoupons.contains(couponCode.toUpperCase()) ? "ACTIVATED" : "PENDING";
 
         // Chẩn đoán động 100% từ số liệu thực tế (làm nền + fallback khi Gemini không khả dụng)
         String storageLabel = "COLD_CHAIN".equalsIgnoreCase(storageType)
@@ -241,49 +251,67 @@ public class InventoryAgentServiceImpl implements IInventoryAgentService {
             return;
         }
 
-        // Tạo chữ ký trạng thái kho hiện tại (productId:stock:velocity:risk)
+        // Tạo chữ ký trạng thái kho hiện tại (productId:stock:velocity:risk) - Giới hạn tối đa 6 sản phẩm rủi ro cao nhất khi gọi LLM để tránh tràn token
         StringBuilder sigBuilder = new StringBuilder();
         JsonArray payload = new JsonArray();
+        int batchCount = 0;
         for (ClearanceRecommendationDTO dto : list) {
             sigBuilder.append(dto.getProductId()).append(":")
                     .append(dto.getCurrentStock()).append(":")
                     .append(dto.getSalesVelocityPerDay()).append(":")
                     .append(dto.getSpoilageRisk()).append(";");
 
-            JsonObject obj = new JsonObject();
-            obj.addProperty("productId", dto.getProductId());
-            obj.addProperty("name", dto.getProductName());
-            obj.addProperty("category", dto.getCategoryName());
-            obj.addProperty("currentStock", dto.getCurrentStock());
-            obj.addProperty("daysInStock", dto.getDaysInStock());
-            obj.addProperty("salesVelocityPerDay", dto.getSalesVelocityPerDay());
-            obj.addProperty("spoilageRisk", dto.getSpoilageRisk());
-            obj.addProperty("originalPrice", dto.getOriginalPrice());
-            obj.addProperty("discountPercent", dto.getDiscountPercent());
-            obj.addProperty("suggestedPrice", dto.getSuggestedDiscountPrice());
-            payload.add(obj);
+            if (batchCount < 6) {
+                JsonObject obj = new JsonObject();
+                obj.addProperty("productId", dto.getProductId());
+                obj.addProperty("name", dto.getProductName());
+                obj.addProperty("category", dto.getCategoryName());
+                obj.addProperty("currentStock", dto.getCurrentStock());
+                obj.addProperty("daysInStock", dto.getDaysInStock());
+                obj.addProperty("salesVelocityPerDay", dto.getSalesVelocityPerDay());
+                obj.addProperty("spoilageRisk", dto.getSpoilageRisk());
+                obj.addProperty("originalPrice", dto.getOriginalPrice());
+                obj.addProperty("discountPercent", dto.getDiscountPercent());
+                obj.addProperty("suggestedPrice", dto.getSuggestedDiscountPrice());
+                payload.add(obj);
+                batchCount++;
+            }
         }
         String currentSig = sigBuilder.toString();
         long now = System.currentTimeMillis();
+        boolean cacheValid = currentSig.equals(cachedSignature) && (now - cachedAiTimestamp < AI_CACHE_TTL_MS);
 
-        Map<Long, Map<String, String>> aiMap;
-        if (!forceRefresh && currentSig.equals(cachedSignature)
-                && !cachedAiNarratives.isEmpty()
-                && (now - cachedAiTimestamp < AI_CACHE_TTL_MS)) {
-            aiMap = cachedAiNarratives;
-            lastUsedAiLlm = true;
-        } else {
-            aiMap = geminiService.analyzeInventoryBatch(gson.toJson(payload));
-            if (aiMap != null && !aiMap.isEmpty()) {
-                cachedSignature = currentSig;
-                cachedAiTimestamp = now;
-                cachedAiNarratives = aiMap;
-                lastUsedAiLlm = true;
-            } else {
-                lastUsedAiLlm = false;
+        if (forceRefresh || !cacheValid) {
+            final String payloadJson = gson.toJson(payload);
+            if (AI_REFRESH_IN_PROGRESS.compareAndSet(false, true)) {
+                CompletableFuture<Void> aiFuture = CompletableFuture.runAsync(() -> {
+                    try {
+                        Map<Long, Map<String, String>> freshMap = geminiService.analyzeInventoryBatch(payloadJson);
+                        cachedSignature = currentSig;
+                        cachedAiTimestamp = System.currentTimeMillis();
+                        if (freshMap != null && !freshMap.isEmpty()) {
+                            cachedAiNarratives = freshMap;
+                            lastUsedAiLlm = true;
+                        } else {
+                            lastUsedAiLlm = !cachedAiNarratives.isEmpty();
+                        }
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    } finally {
+                        AI_REFRESH_IN_PROGRESS.set(false);
+                    }
+                });
+
+                // Khi người dùng chủ động bấm "Quét lại kho (AI)", chờ tối đa 4 giây để tránh treo trang quá lâu
+                if (forceRefresh) {
+                    try {
+                        aiFuture.get(4, TimeUnit.SECONDS);
+                    } catch (Exception ignored) {}
+                }
             }
         }
 
+        Map<Long, Map<String, String>> aiMap = cachedAiNarratives;
         if (aiMap != null && !aiMap.isEmpty()) {
             for (ClearanceRecommendationDTO dto : list) {
                 Map<String, String> aiText = aiMap.get(dto.getProductId());
@@ -456,6 +484,8 @@ public class InventoryAgentServiceImpl implements IInventoryAgentService {
                 conn.rollback();
                 ex.printStackTrace();
                 return false;
+            } finally {
+                try { conn.setAutoCommit(true); } catch (Exception ignored) {}
             }
         } catch (Exception e) {
             e.printStackTrace();

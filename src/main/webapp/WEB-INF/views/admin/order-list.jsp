@@ -29,50 +29,55 @@
     </div>
   </header>
 
-  <div id="orderScrollContainer" class="flex-1 overflow-y-auto p-6 bg-[#f8fafc]">
-    <div class="flex justify-between items-center mb-6">
+  <div id="orderScrollContainer" class="flex-1 overflow-y-auto p-5 md:p-6 bg-[#f8fafc]">
+    <div id="ordersPageContainer" class="max-w-[1440px] mx-auto space-y-5">
+    <div class="flex flex-wrap justify-between items-center gap-3">
       <div>
         <h1 class="font-headline-md text-2xl font-bold text-on-surface">Quản lý Đơn hàng</h1>
-        <p class="text-xs text-on-surface-variant mt-1">Quy trình xử lý hoa quả tươi: Tiếp nhận &rarr; Xác nhận &rarr; Đóng gói &rarr; Giao hàng hỏa tốc (Báo email) &rarr; Hoàn tất</p>
+        <p class="text-xs text-on-surface-variant mt-1">Quy trình xử lý hoa quả tươi: Tiếp nhận &rarr; Xác nhận &rarr; Đóng gói &rarr; Giao hàng hỏa tốc &rarr; Hoàn tất</p>
       </div>
-      <div class="text-xs text-on-surface-variant bg-surface-container-lowest px-4 py-2 rounded-xl border border-outline-variant shadow-sm flex items-center gap-2">
+      <div class="text-xs text-on-surface-variant bg-surface-container-lowest px-4 py-2 rounded-2xl border border-outline-variant shadow-sm flex items-center gap-2">
         <span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
-        <span>Tổng số đơn: <strong class="text-primary text-sm font-bold"><c:out value="${orders.size()}"/></strong></span>
+        <span>Tổng đơn khớp bộ lọc: <strong id="ordersFilteredTotalBadge" class="text-primary text-sm font-bold"><c:out value="${totalFilteredOrders != null ? totalFilteredOrders : orders.size()}"/></strong></span>
       </div>
     </div>
 
-    <!-- THANH TÌM KIẾM VÀ BỘ LỌC ĐƠN HÀNG NÂNG CAO (THEO NGÀY THÁNG, TRẠNG THÁI, TỪ KHÓA) -->
-    <div class="bg-surface-container-lowest p-5 rounded-2xl border border-outline-variant shadow-sm mb-6">
-      <form id="orderFilterForm" action="${pageContext.request.contextPath}/admin/orders" method="GET" class="space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-end">
+    <!-- THANH TÌM KIẾM VÀ BỘ LỌC ĐƠN HÀNG (THEO NGÀY THÁNG, TRẠNG THÁI, TỪ KHÓA) -->
+    <div class="bg-surface-container-lowest p-4 md:p-5 rounded-2xl border border-outline-variant shadow-sm">
+      <form id="orderFilterForm" onsubmit="event.preventDefault(); submitOrderFilterForm();" class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
           <!-- Tìm kiếm từ khóa -->
-          <div class="lg:col-span-3">
+          <div class="lg:col-span-4">
             <label class="block text-[11px] font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">
               <span class="flex items-center gap-1.5"><svg class="w-3.5 h-3.5"><use href="#icon-search"/></svg> Tìm kiếm đơn hàng</span>
             </label>
             <div class="relative">
-              <input type="text" name="keyword" value="<c:out value='${keyword}'/>" placeholder="Mã ĐH, tên khách, SĐT..."
+              <input type="text" id="filterKeywordInput" name="keyword" value="<c:out value='${keyword}'/>"
+                     oninput="debouncedOrderKeyword(this.value)"
+                     placeholder="Mã ĐH, tên khách, SĐT..."
                      class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-outline-variant bg-surface-container-low focus:bg-surface focus:border-primary outline-none transition-all">
               <svg class="w-4 h-4 text-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2"><use href="#icon-receipt"/></svg>
             </div>
           </div>
 
-          <!-- Trạng thái đơn -->
-          <div class="lg:col-span-2">
+          <!-- Lọc trạng thái đơn hàng -->
+          <div class="lg:col-span-3">
             <label class="block text-[11px] font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">
-              <span class="flex items-center gap-1.5"><svg class="w-3.5 h-3.5"><use href="#icon-tune"/></svg> Trạng thái</span>
+              <span class="flex items-center gap-1.5"><svg class="w-3.5 h-3.5"><use href="#icon-tune"/></svg> Lọc theo trạng thái đơn</span>
             </label>
-            <select name="status" class="w-full px-3 py-2 text-xs rounded-xl border border-outline-variant bg-surface-container-low focus:bg-surface focus:border-primary outline-none transition-all">
-              <option value="ALL" ${selectedStatus == 'ALL' || empty selectedStatus ? 'selected' : ''}>Tất cả trạng thái</option>
-              <option value="PENDING" ${selectedStatus == 'PENDING' ? 'selected' : ''}>1. Đã đặt hàng</option>
-              <option value="CONFIRMED" ${selectedStatus == 'CONFIRMED' ? 'selected' : ''}>2. Đã xác nhận</option>
-              <option value="PACKING" ${selectedStatus == 'PACKING' ? 'selected' : ''}>3. Đóng gói & Lạnh</option>
-              <option value="SHIPPING" ${selectedStatus == 'SHIPPING' ? 'selected' : ''}>4. Đang giao hàng</option>
-              <option value="DELIVERED" ${selectedStatus == 'DELIVERED' ? 'selected' : ''}>5. Đã giao</option>
-              <option value="COMPLETED" ${selectedStatus == 'COMPLETED' ? 'selected' : ''}>Hoàn tất</option>
-              <option value="FAILED" ${selectedStatus == 'FAILED' ? 'selected' : ''}>Giao thất bại</option>
-              <option value="RETURNED" ${selectedStatus == 'RETURNED' ? 'selected' : ''}>Đã hoàn hàng</option>
-              <option value="CANCELLED" ${selectedStatus == 'CANCELLED' ? 'selected' : ''}>Đã hủy</option>
+            <select id="filterStatusSelect" name="status" onchange="applyOrderFilter({status: this.value, page: 1})"
+                    class="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-outline-variant bg-surface-container-low focus:bg-surface focus:border-primary outline-none transition-all cursor-pointer">
+              <option value="ALL" ${selectedStatus == 'ALL' || empty selectedStatus ? 'selected' : ''}>Tất cả đơn hàng (${countAllOrders})</option>
+              <option value="PENDING" ${selectedStatus == 'PENDING' ? 'selected' : ''}>1. Chờ duyệt / Đã đặt (${countPendingAll})</option>
+              <option value="CONFIRMED" ${selectedStatus == 'CONFIRMED' ? 'selected' : ''}>2. Đã xác nhận — Chờ đóng gói (${countConfirmedAll})</option>
+              <option value="PACKING" ${selectedStatus == 'PACKING' ? 'selected' : ''}>3. Đang đóng gói &amp; giữ lạnh (${countPackingAll})</option>
+              <option value="READY_DISPATCH" ${selectedStatus == 'READY_DISPATCH' ? 'selected' : ''}>⚡ Sẵn sàng điều phối giao (${countReadyDispatchAll})</option>
+              <option value="SHIPPING" ${selectedStatus == 'SHIPPING' ? 'selected' : ''}>4. Đang giao hàng (${countShippingAll})</option>
+              <option value="DELIVERED" ${selectedStatus == 'DELIVERED' ? 'selected' : ''}>5. Đã giao — Chờ hoàn tất (${countDeliveredAll})</option>
+              <option value="COMPLETED" ${selectedStatus == 'COMPLETED' ? 'selected' : ''}>Hoàn tất (${countCompletedAll})</option>
+              <option value="FAILED" ${selectedStatus == 'FAILED' ? 'selected' : ''}>Giao thất bại — Cần xử lý (${countFailedAll})</option>
+              <option value="RETURNED" ${selectedStatus == 'RETURNED' ? 'selected' : ''}>Đã hoàn hàng (${countReturnedAll})</option>
+              <option value="CANCELLED" ${selectedStatus == 'CANCELLED' ? 'selected' : ''}>Đã hủy (${countCancelledAll})</option>
             </select>
           </div>
 
@@ -82,6 +87,7 @@
               <span class="flex items-center gap-1.5"><svg class="w-3.5 h-3.5"><use href="#icon-calendar"/></svg> Từ ngày</span>
             </label>
             <input type="date" id="filterStartDate" name="startDate" value="${startDate}"
+                   onchange="submitOrderFilterForm()"
                    class="w-full px-3 py-2 text-xs rounded-xl border border-outline-variant bg-surface-container-low focus:bg-surface focus:border-primary outline-none transition-all">
           </div>
 
@@ -91,51 +97,162 @@
               <span class="flex items-center gap-1.5"><svg class="w-3.5 h-3.5"><use href="#icon-calendar"/></svg> Đến ngày</span>
             </label>
             <input type="date" id="filterEndDate" name="endDate" value="${endDate}"
+                   onchange="submitOrderFilterForm()"
                    class="w-full px-3 py-2 text-xs rounded-xl border border-outline-variant bg-surface-container-low focus:bg-surface focus:border-primary outline-none transition-all">
           </div>
 
-          <!-- Nút Thao tác Lọc -->
-          <div class="lg:col-span-3 flex items-center gap-2">
-            <button type="submit" class="flex-1 py-2 px-3 bg-primary hover:bg-primary-container text-white text-xs font-bold rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5">
-              <svg class="w-4 h-4"><use href="#icon-filter"/></svg> Lọc đơn
-            </button>
-            <a href="${pageContext.request.contextPath}/admin/orders" class="py-2 px-3 bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-bold rounded-xl transition-all border border-outline-variant flex items-center justify-center gap-1" title="Đặt lại bộ lọc">
+          <!-- Nút Đặt lại -->
+          <div class="lg:col-span-1 flex items-center gap-2">
+            <button type="button" onclick="resetOrderFilters()"
+                    class="w-full py-2 px-3 bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-bold rounded-xl transition-all border border-outline-variant flex items-center justify-center gap-1 cursor-pointer" title="Đặt lại tất cả bộ lọc">
               <svg class="w-4 h-4"><use href="#icon-refresh"/></svg>
-            </a>
+            </button>
           </div>
         </div>
 
         <!-- Quick Date Presets -->
         <div class="flex items-center gap-2 pt-2 border-t border-surface-variant text-xs flex-wrap">
           <span class="text-on-surface-variant text-[11px] font-medium">Chọn nhanh mốc:</span>
-          <button type="button" onclick="setQuickDate('today')" class="px-2.5 py-1 rounded-lg bg-surface-container-low hover:bg-primary/10 hover:text-primary text-on-surface-variant font-medium text-[11px] border border-outline-variant transition-colors">Hôm nay</button>
-          <button type="button" onclick="setQuickDate('yesterday')" class="px-2.5 py-1 rounded-lg bg-surface-container-low hover:bg-primary/10 hover:text-primary text-on-surface-variant font-medium text-[11px] border border-outline-variant transition-colors">Hôm qua</button>
-          <button type="button" onclick="setQuickDate('7days')" class="px-2.5 py-1 rounded-lg bg-surface-container-low hover:bg-primary/10 hover:text-primary text-on-surface-variant font-medium text-[11px] border border-outline-variant transition-colors">7 ngày qua</button>
-          <button type="button" onclick="setQuickDate('thisMonth')" class="px-2.5 py-1 rounded-lg bg-surface-container-low hover:bg-primary/10 hover:text-primary text-on-surface-variant font-medium text-[11px] border border-outline-variant transition-colors">Tháng này</button>
-          <button type="button" onclick="setQuickDate('clear')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium text-[11px] transition-colors ml-auto">Xóa ngày</button>
+          <button type="button" onclick="setQuickDate('today')" class="px-2.5 py-1 rounded-xl bg-surface-container-low hover:bg-primary/10 hover:text-primary text-on-surface-variant font-medium text-[11px] border border-outline-variant transition-colors cursor-pointer">Hôm nay</button>
+          <button type="button" onclick="setQuickDate('yesterday')" class="px-2.5 py-1 rounded-xl bg-surface-container-low hover:bg-primary/10 hover:text-primary text-on-surface-variant font-medium text-[11px] border border-outline-variant transition-colors cursor-pointer">Hôm qua</button>
+          <button type="button" onclick="setQuickDate('7days')" class="px-2.5 py-1 rounded-xl bg-surface-container-low hover:bg-primary/10 hover:text-primary text-on-surface-variant font-medium text-[11px] border border-outline-variant transition-colors cursor-pointer">7 ngày qua</button>
+          <button type="button" onclick="setQuickDate('thisMonth')" class="px-2.5 py-1 rounded-xl bg-surface-container-low hover:bg-primary/10 hover:text-primary text-on-surface-variant font-medium text-[11px] border border-outline-variant transition-colors cursor-pointer">Tháng này</button>
+          <button type="button" onclick="setQuickDate('clear')" class="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium text-[11px] transition-colors ml-auto cursor-pointer">Xóa ngày</button>
         </div>
       </form>
     </div>
 
-    <div class="bg-surface-container-lowest rounded-2xl shadow-sm overflow-hidden border border-outline-variant">
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
-          <thead>
-          <tr class="border-b border-surface-variant bg-surface-container-low text-on-surface-variant font-label-bold text-xs uppercase tracking-wider">
-            <th class="py-4 px-6">Mã ĐH & Thời gian</th>
-            <th class="py-4 px-6">Khách nhận & SĐT</th>
-            <th class="py-4 px-6">Tổng tiền</th>
-            <th class="py-4 px-6">PTTT</th>
-            <th class="py-4 px-6">Thanh toán</th>
-            <th class="py-4 px-6">Tiến độ đơn</th>
-            <th class="py-4 px-6 text-center">Chuyển trạng thái quy trình</th>
-            <th class="py-4 px-6 text-center">Chi tiết & In</th>
-          </tr>
-          </thead>
-          <tbody class="divide-y divide-surface-variant text-xs">
+    <!-- VÙNG CẬP NHẬT AJAX (TABS TRẠNG THÁI + DUYỆT NHANH + BẢNG ĐƠN HÀNG + PHÂN TRANG) -->
+    <div id="ordersWorkspaceContainer" class="space-y-4 transition-opacity duration-150">
+
+      <!-- THANH CHỌN NHANH TRẠNG THÁI ĐƠN HÀNG (CLICK LÀ HIỆN ĐƠN TƯƠNG ỨNG NGAY) -->
+      <div class="bg-surface-container-lowest p-3.5 rounded-2xl border border-outline-variant shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" onclick="applyOrderFilter({status: 'ALL', page: 1})"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${selectedStatus == 'ALL' ? 'bg-primary text-white shadow-sm' : 'bg-surface-container-low hover:bg-surface-container text-on-surface-variant border border-outline-variant/60'}">
+            Tất cả (${countAllOrders})
+          </button>
+          <button type="button" onclick="applyOrderFilter({status: 'PENDING', page: 1})"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${selectedStatus == 'PENDING' ? 'bg-amber-500 text-white shadow-sm' : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200'}">
+            <span class="w-1.5 h-1.5 rounded-full ${selectedStatus == 'PENDING' ? 'bg-white' : 'bg-amber-500'}"></span>
+            Chờ duyệt (${countPendingAll})
+          </button>
+          <button type="button" onclick="applyOrderFilter({status: 'CONFIRMED', page: 1})"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${selectedStatus == 'CONFIRMED' ? 'bg-blue-600 text-white shadow-sm' : 'bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200'}">
+            Đã xác nhận (${countConfirmedAll})
+          </button>
+          <button type="button" onclick="applyOrderFilter({status: 'PACKING', page: 1})"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${selectedStatus == 'PACKING' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200'}">
+            Đóng gói (${countPackingAll})
+          </button>
+          <button type="button" onclick="applyOrderFilter({status: 'SHIPPING', page: 1})"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${selectedStatus == 'SHIPPING' ? 'bg-sky-600 text-white shadow-sm' : 'bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200'}">
+            Đang giao (${countShippingAll})
+          </button>
+          <button type="button" onclick="applyOrderFilter({status: 'DELIVERED', page: 1})"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${selectedStatus == 'DELIVERED' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200'}">
+            Đã giao (${countDeliveredAll})
+          </button>
+          <button type="button" onclick="applyOrderFilter({status: 'COMPLETED', page: 1})"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${selectedStatus == 'COMPLETED' ? 'bg-green-700 text-white shadow-sm' : 'bg-green-50 hover:bg-green-100 text-green-800 border border-green-200'}">
+            Hoàn tất (${countCompletedAll})
+          </button>
+          <button type="button" onclick="applyOrderFilter({status: 'FAILED', page: 1})"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${selectedStatus == 'FAILED' ? 'bg-rose-600 text-white shadow-sm' : 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200'}">
+            Thất bại (${countFailedAll})
+          </button>
+          <button type="button" onclick="applyOrderFilter({status: 'RETURNED', page: 1})"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${selectedStatus == 'RETURNED' ? 'bg-purple-600 text-white shadow-sm' : 'bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200'}">
+            Hoàn hàng (${countReturnedAll})
+          </button>
+          <button type="button" onclick="applyOrderFilter({status: 'CANCELLED', page: 1})"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${selectedStatus == 'CANCELLED' ? 'bg-slate-700 text-white shadow-sm' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'}">
+            Đã hủy (${countCancelledAll})
+          </button>
+        </div>
+
+        <!-- THANH DUYỆT NHANH GỌN GÀNG THEO TRẠNG THÁI -->
+        <div class="pt-3 border-t border-surface-variant flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2 text-xs font-bold text-on-surface">
+            <span class="w-7 h-7 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+              <svg class="w-4 h-4"><use href="#icon-done-all"/></svg>
+            </span>
+            <span>Duyệt nhanh:</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${countTotalNeedAction > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}">
+              ${countTotalNeedAction} đơn cần xử lý
+            </span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" ${countPendingAll == 0 ? 'disabled' : ''}
+                    onclick="runQuickBatchAction('APPROVE_AND_DISPATCH_ALL_PENDING', 'Duyệt & Điều phối tự động toàn bộ đơn chờ', ${countPendingAll})"
+                    class="px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1 ${countPendingAll > 0 ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-xs cursor-pointer' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+              <span>⚡ Duyệt &amp; Giao luôn (${countPendingAll})</span>
+            </button>
+
+            <button type="button" ${countPendingAll == 0 ? 'disabled' : ''}
+                    onclick="runQuickBatchAction('APPROVE_ALL_PENDING', 'Duyệt tất cả đơn chờ xác nhận', ${countPendingAll})"
+                    class="px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1 ${countPendingAll > 0 ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+              <span>✓ Duyệt đơn chờ (${countPendingAll})</span>
+            </button>
+
+            <button type="button" ${countConfirmedAll == 0 ? 'disabled' : ''}
+                    onclick="runQuickBatchAction('PACK_ALL_CONFIRMED', 'Chuyển đóng gói toàn bộ đơn đã xác nhận', ${countConfirmedAll})"
+                    class="px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1 ${countConfirmedAll > 0 ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs cursor-pointer' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+              <span>📦 Đóng gói (${countConfirmedAll})</span>
+            </button>
+
+            <button type="button" ${countReadyDispatchAll == 0 ? 'disabled' : ''}
+                    onclick="runQuickBatchAction('AUTO_DISPATCH_ALL', 'Tự điều phối giao hàng (Hà Nội -> Shipper / Ngoại tỉnh -> ĐVVC thứ 3)', ${countReadyDispatchAll})"
+                    class="px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1 ${countReadyDispatchAll > 0 ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs cursor-pointer' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+              <span>🚚 Tự điều phối (${countReadyDispatchAll})</span>
+            </button>
+
+            <button type="button" ${countShippingAll == 0 ? 'disabled' : ''}
+                    onclick="runQuickBatchAction('DELIVER_ALL_SHIPPING', 'Xác nhận Đã giao cho các đơn Đang giao', ${countShippingAll})"
+                    class="px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1 ${countShippingAll > 0 ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+              <span>✅ Đã giao (${countShippingAll})</span>
+            </button>
+
+            <button type="button" ${countDeliveredAll == 0 ? 'disabled' : ''}
+                    onclick="runQuickBatchAction('COMPLETE_ALL_DELIVERED', 'Chốt Hoàn tất & +Điểm thưởng', ${countDeliveredAll})"
+                    class="px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1 ${countDeliveredAll > 0 ? 'bg-green-700 hover:bg-green-800 text-white shadow-xs cursor-pointer' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+              <span>🏆 Hoàn tất (${countDeliveredAll})</span>
+            </button>
+
+            <button type="button" ${countFailedAll == 0 ? 'disabled' : ''}
+                    onclick="runQuickBatchAction('RETURN_ALL_FAILED', 'Hoàn kho toàn bộ đơn Giao thất bại', ${countFailedAll})"
+                    class="px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1 ${countFailedAll > 0 ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-xs cursor-pointer' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+              <span>↩️ Hoàn kho lỗi (${countFailedAll})</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- BẢNG DANH SÁCH ĐƠN HÀNG GỌN GÀNG, BO GÓC ĐỒNG BỘ -->
+      <div class="bg-surface-container-lowest rounded-2xl shadow-sm overflow-hidden border border-outline-variant">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+            <tr class="border-b border-surface-variant bg-surface-container-low text-on-surface-variant font-label-bold text-[11px] uppercase tracking-wider">
+              <th class="py-3.5 px-4">Mã ĐH &amp; Thời gian</th>
+              <th class="py-3.5 px-4">Khách nhận, Khu vực &amp; SĐT</th>
+              <th class="py-3.5 px-3.5 text-right">Tổng tiền</th>
+              <th class="py-3.5 px-3 text-center">PTTT</th>
+              <th class="py-3.5 px-3 text-center">Thanh toán</th>
+              <th class="py-3.5 px-4">Tiến độ &amp; ĐVVC</th>
+              <th class="py-3.5 px-4 text-center">Duyệt nhanh trạng thái</th>
+              <th class="py-3.5 px-4 text-center">Chi tiết &amp; In</th>
+            </tr>
+            </thead>
+            <tbody class="divide-y divide-surface-variant text-xs">
           <c:forEach var="order" items="${orders}">
-            <tr id="order-row-${order.id}" class="hover:bg-surface-bright transition-colors" data-order-id="${order.id}" data-has-email="${not empty order.userId || not empty order.customerEmail}">
-              <td class="py-4 px-6 font-bold text-primary whitespace-nowrap cursor-pointer group" onclick="openOrderDetailModal('${order.id}')" title="Nhấn để xem chi tiết đơn hàng">
+            <tr id="order-row-${order.id}" class="hover:bg-surface-bright transition-colors"
+                data-order-id="${order.id}"
+                data-has-email="${not empty order.userId || not empty order.customerEmail}"
+                data-is-hanoi="${order.hanoiOrder}"
+                data-region-name="<c:out value='${order.regionName}'/>">
+              <td class="py-3.5 px-4 font-bold text-primary whitespace-nowrap cursor-pointer group" onclick="openOrderDetailModal('${order.id}')" title="Nhấn để xem chi tiết đơn hàng">
                 <div class="group-hover:underline flex items-center gap-1.5">
                   <span><c:out value="${order.orderCode}"/></span>
                   <svg class="w-3.5 h-3.5 text-primary/60 opacity-0 group-hover:opacity-100 transition-opacity"><use href="#icon-eye"/></svg>
@@ -144,30 +261,40 @@
                   <fmt:formatDate value="${order.createdAt}" pattern="dd/MM/yyyy HH:mm"/>
                 </div>
               </td>
-              <td class="py-4 px-6">
-                <div class="flex items-center gap-1.5">
+              <td class="py-3.5 px-4">
+                <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="font-bold text-on-surface"><c:out value="${order.recipientName != null ? order.recipientName : 'Khách vãng lai'}"/></span>
                   <c:choose>
                     <c:when test="${not empty order.userId}">
-                      <span class="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 rounded text-[9px] font-bold border border-emerald-200">Thành viên</span>
+                      <span class="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 rounded-md text-[9px] font-bold border border-emerald-200">Thành viên</span>
                     </c:when>
                     <c:otherwise>
-                      <span class="px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded text-[9px] font-bold border border-slate-200">Vãng lai</span>
+                      <span class="px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded-md text-[9px] font-bold border border-slate-200">Vãng lai</span>
+                    </c:otherwise>
+                  </c:choose>
+                  <c:choose>
+                    <c:when test="${order.hanoiOrder}">
+                      <span class="px-1.5 py-0.5 bg-sky-50 text-sky-700 rounded-md text-[9px] font-bold border border-sky-200" title="Địa chỉ trong Hà Nội -> Điều phối Shipper hệ thống">📍 Hà Nội</span>
+                    </c:when>
+                    <c:otherwise>
+                      <span class="px-1.5 py-0.5 bg-purple-50 text-purple-700 rounded-md text-[9px] font-bold border border-purple-200" title="Ngoài phạm vi Hà Nội -> Điều phối ĐVVC bên thứ 3">🚚 <c:out value="${order.regionName}"/> (3PL)</span>
                     </c:otherwise>
                   </c:choose>
                 </div>
                 <div class="text-on-surface-variant flex items-center gap-1 mt-0.5 text-[11px]">
                   <svg class="w-3.5 h-3.5 text-on-surface-variant/80"><use href="#icon-phone"/></svg> <c:out value="${order.phone}"/>
                 </div>
-                <c:if test="${not empty order.customerEmail}">
-                  <div class="text-on-surface-variant/70 text-[10px] truncate max-w-[140px]"><c:out value="${order.customerEmail}"/></div>
+                <c:if test="${not empty order.shippingAddress}">
+                  <div class="text-on-surface-variant/75 text-[10px] truncate max-w-[195px]" title="<c:out value='${order.shippingAddress}'/>">
+                    <c:out value="${order.shippingAddress}"/>
+                  </div>
                 </c:if>
               </td>
-              <td class="py-4 px-6 font-price-tag text-on-surface font-semibold whitespace-nowrap">
+              <td class="py-3.5 px-3.5 text-right font-price-tag text-on-surface font-semibold whitespace-nowrap">
                 <fmt:formatNumber value="${order.totalAmount}" type="number" groupingUsed="true"/> ₫
               </td>
-              <td class="py-4 px-6 text-on-surface-variant whitespace-nowrap"><c:out value="${order.paymentMethod}"/></td>
-              <td id="order-pay-badge-${order.id}" class="py-4 px-6 whitespace-nowrap">
+              <td class="py-3.5 px-3 text-center text-on-surface-variant whitespace-nowrap"><c:out value="${order.paymentMethod}"/></td>
+              <td id="order-pay-badge-${order.id}" class="py-3.5 px-3 text-center whitespace-nowrap">
                 <c:choose>
                   <c:when test="${order.paymentStatus == 'PAID' || order.status == 'COMPLETED' || order.status == 'DELIVERED'}">
                     <button type="button" onclick="togglePaymentStatus(${order.id}, 'UNPAID')" title="Bấm để đổi sang Chưa TT" class="px-2.5 py-1 bg-green-100 hover:bg-green-200 text-green-700 rounded-full text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors">
@@ -181,7 +308,7 @@
                   </c:otherwise>
                 </c:choose>
               </td>
-              <td id="order-status-badge-${order.id}" class="py-4 px-6 whitespace-nowrap">
+              <td id="order-status-badge-${order.id}" class="py-3.5 px-4 whitespace-nowrap">
                 <c:choose>
                   <c:when test="${order.status == 'PENDING'}">
                     <span class="px-2.5 py-1 bg-amber-50 text-amber-600 border border-amber-200 rounded-full text-[11px] font-bold inline-flex items-center gap-1">
@@ -232,8 +359,13 @@
                     <span class="px-2.5 py-1 bg-gray-100 text-gray-700 rounded-full text-[11px] font-bold"><c:out value="${order.status}"/></span>
                   </c:otherwise>
                 </c:choose>
+                <c:if test="${not empty order.shipper}">
+                  <div class="text-[10px] text-on-surface-variant font-medium mt-1 truncate max-w-[165px]" title="${order.shipper.fullName} (${order.trackingNumber})">
+                    ${order.thirdPartyCarrier ? '🚚' : '🛵'} <c:out value="${order.shipper.fullName}"/>
+                  </div>
+                </c:if>
               </td>
-              <td id="order-actions-${order.id}" class="py-4 px-6 text-center">
+              <td id="order-actions-${order.id}" class="py-3.5 px-4 text-center">
                 <div class="flex items-center justify-center gap-1.5 flex-wrap">
                   <!-- Bước 1: PENDING -> CONFIRMED -->
                   <c:if test="${order.status == 'PENDING'}">
@@ -267,35 +399,18 @@
                     </form>
                   </c:if>
 
-                  <!-- Bước 3: PACKING -> SHIPPING (Kích hoạt Email & Web Notification nếu có) -->
+                  <!-- Bước 3: PACKING / CONFIRMED -> ĐIỀU PHỐI TỰ ĐỘNG HOẶC CHỌN SHIPPER/ĐVVC -->
                   <c:if test="${order.status == 'PACKING' || order.status == 'CONFIRMED'}">
-                    <button type="button" onclick="openDispatchModal('${order.id}', '${order.orderCode}', '${order.recipientName}', '${order.shippingAddress}', '${order.deliverySlot}')"
-                            class="px-2.5 py-1.5 bg-amber-500 text-white hover:bg-amber-600 rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-sm transition-all" title="Gán Shipper nội bộ Fruitables">
-                      <svg class="w-3.5 h-3.5"><use href="#icon-shipper"/></svg> Điều phối Shipper
+                    <button type="button"
+                            onclick="autoDispatchSingleRow('${order.id}', '${order.orderCode}', ${order.hanoiOrder}, '<c:out value="${order.regionName}"/>', this)"
+                            class="px-2.5 py-1.5 ${order.hanoiOrder ? 'bg-teal-600 hover:bg-teal-700' : 'bg-purple-600 hover:bg-purple-700'} text-white rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-sm transition-all"
+                            title="${order.hanoiOrder ? 'Tự động điều phối ngẫu nhiên cho Shipper hệ thống (Hà Nội)' : 'Tự động điều phối cho ĐVVC bên thứ 3 (Ngoài Hà Nội)'}">
+                      <span>⚡ ${order.hanoiOrder ? 'Tự điều phối (HN)' : 'Đẩy ĐVVC thứ 3'}</span>
                     </button>
-                    <c:if test="${order.status == 'PACKING'}">
-                      <form action="${pageContext.request.contextPath}/admin/orders" method="POST" class="inline" onsubmit="handleOrderStatusSubmit(event, this)">
-                        <input type="hidden" name="action" value="updateStatus">
-                        <input type="hidden" name="orderId" value="${order.id}">
-                        <input type="hidden" name="status" value="SHIPPING">
-                        <input type="hidden" name="filterStatus" value="${selectedStatus}">
-                        <input type="hidden" name="startDate" value="${startDate}">
-                        <input type="hidden" name="endDate" value="${endDate}">
-                        <input type="hidden" name="keyword" value="${keyword}">
-                        <c:choose>
-                          <c:when test="${not empty order.userId || not empty order.customerEmail}">
-                            <button type="submit" class="px-2.5 py-1.5 bg-sky-600 text-white hover:bg-sky-700 rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-sm transition-all" title="Khách có tài khoản: Đi giao + Báo Gmail & Web Notification">
-                              <svg class="w-3.5 h-3.5"><use href="#icon-mail"/></svg> Đi giao (Báo Gmail)
-                            </button>
-                          </c:when>
-                          <c:otherwise>
-                            <button type="submit" class="px-2.5 py-1.5 bg-sky-600 text-white hover:bg-sky-700 rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-sm transition-all" title="Khách vãng lai: Giao hàng (Khách tra cứu tiến độ qua SĐT)">
-                              <svg class="w-3.5 h-3.5"><use href="#icon-delivery"/></svg> Đi giao (Khách SĐT)
-                            </button>
-                          </c:otherwise>
-                        </c:choose>
-                      </form>
-                    </c:if>
+                    <button type="button" onclick="openDispatchModal('${order.id}', '${order.orderCode}', '<c:out value="${order.recipientName}"/>', '<c:out value="${order.shippingAddress}"/>', '${order.deliverySlot}', ${order.hanoiOrder}, '<c:out value="${order.regionName}"/>')"
+                            class="px-2 py-1.5 bg-amber-500 text-white hover:bg-amber-600 rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-sm transition-all" title="Tùy chọn Shipper nội bộ hoặc ĐVVC bên thứ 3">
+                      <svg class="w-3.5 h-3.5"><use href="#icon-shipper"/></svg> Chọn
+                    </button>
                   </c:if>
 
                   <!-- Bước 4: SHIPPING -> DELIVERED / FAILED / RETURNED -->
@@ -375,12 +490,12 @@
                   </c:if>
                 </div>
               </td>
-              <td class="py-4 px-6 text-center whitespace-nowrap">
+              <td class="py-3.5 px-4 text-center whitespace-nowrap">
                 <div class="flex items-center justify-center gap-1">
-                  <button type="button" onclick="openOrderDetailModal('${order.id}')" class="text-primary hover:text-primary-container p-1.5 rounded-lg hover:bg-primary/10 transition-colors" title="Xem chi tiết đơn hàng">
+                  <button type="button" onclick="openOrderDetailModal('${order.id}')" class="text-primary hover:text-primary-container p-1.5 rounded-xl hover:bg-primary/10 transition-colors cursor-pointer" title="Xem chi tiết đơn hàng">
                     <svg class="w-4 h-4"><use href="#icon-eye"/></svg>
                   </button>
-                  <a href="${pageContext.request.contextPath}/admin/orders/export-invoice?orderCode=${order.orderCode}" class="text-primary hover:text-primary-container p-1.5 rounded-lg hover:bg-primary/10 transition-colors" title="Xuất hóa đơn PDF">
+                  <a href="${pageContext.request.contextPath}/admin/orders/export-invoice?orderCode=${order.orderCode}" class="text-primary hover:text-primary-container p-1.5 rounded-xl hover:bg-primary/10 transition-colors" title="Xuất hóa đơn PDF">
                     <svg class="w-4 h-4"><use href="#icon-print"/></svg>
                   </a>
                 </div>
@@ -391,15 +506,34 @@
             <tr>
               <td colspan="8" class="text-center py-12 text-on-surface-variant">
                 <svg class="w-12 h-12 text-outline mb-2 mx-auto"><use href="#icon-inventory"/></svg>
-                <p class="font-medium">Không tìm thấy đơn hàng nào phù hợp với bộ lọc.</p>
-                <p class="text-xs text-on-surface-variant/70 mt-1">Vui lòng thử điều chỉnh lại từ khóa hoặc khoảng ngày tìm kiếm.</p>
+                <p class="font-medium">Không tìm thấy đơn hàng nào ở trạng thái này.</p>
+                <p class="text-xs text-on-surface-variant/70 mt-1">Bạn có thể chọn tab trạng thái khác hoặc đặt lại bộ lọc.</p>
               </td>
             </tr>
           </c:if>
           </tbody>
         </table>
+        </div>
+
+        <!-- PHÂN TRANG AJAX GỌN ĐẸP -->
+        <c:if test="${totalPages > 1}">
+          <div class="px-5 py-3.5 bg-surface-container-low border-t border-surface-variant flex flex-wrap items-center justify-between gap-3">
+            <span class="text-xs text-on-surface-variant">
+              Trang <strong>${currentPage}</strong> / ${totalPages} • Tổng ${totalFilteredOrders} đơn hàng
+            </span>
+            <div class="flex items-center gap-1 flex-wrap">
+              <c:forEach begin="1" end="${totalPages}" var="p">
+                <button type="button" onclick="applyOrderFilter({page: ${p}})"
+                        class="w-8 h-8 rounded-xl text-xs font-bold flex items-center justify-center transition-all cursor-pointer ${currentPage == p ? 'bg-primary text-white shadow-sm' : 'bg-surface-container hover:bg-surface-container-high text-on-surface'}">
+                  ${p}
+                </button>
+              </c:forEach>
+            </div>
+          </div>
+        </c:if>
       </div>
-    </div>
+    </div><!-- /ordersWorkspaceContainer -->
+    </div><!-- /ordersPageContainer -->
   </div>
 </main>
 
@@ -407,11 +541,104 @@
 <div id="toastContainer" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
 <script>
-  // 1. CHỌN NHANH MỐC THỜI GIAN LỌC
+  const ORDERS_ENDPOINT = '${pageContext.request.contextPath}/admin/orders';
+  const orderFilterState = {
+    keyword: '<c:out value="${keyword}"/>',
+    status: '${selectedStatus}',
+    startDate: '${startDate}',
+    endDate: '${endDate}',
+    page: ${currentPage != null ? currentPage : 1}
+  };
+  let orderKeywordTimer = null;
+  let orderFetchController = null;
+
+  function buildOrdersQueryUrl(state) {
+    const params = new URLSearchParams();
+    if (state.keyword && state.keyword.trim() !== '') params.set('keyword', state.keyword.trim());
+    if (state.status && state.status !== 'ALL') params.set('status', state.status);
+    if (state.startDate) params.set('startDate', state.startDate);
+    if (state.endDate) params.set('endDate', state.endDate);
+    if (state.page && state.page > 1) params.set('page', String(state.page));
+    const q = params.toString();
+    return q ? (ORDERS_ENDPOINT + '?' + q) : ORDERS_ENDPOINT;
+  }
+
+  function applyOrderFilter(overrides) {
+    Object.assign(orderFilterState, overrides || {});
+    const statusSel = document.getElementById('filterStatusSelect');
+    if (statusSel && orderFilterState.status) {
+      statusSel.value = orderFilterState.status;
+    }
+    const url = buildOrdersQueryUrl(orderFilterState);
+    const scrollEl = document.getElementById('orderScrollContainer');
+    const savedScrollTop = scrollEl ? scrollEl.scrollTop : 0;
+    const workspace = document.getElementById('ordersWorkspaceContainer');
+
+    if (orderFetchController) orderFetchController.abort();
+    orderFetchController = new AbortController();
+    if (workspace) workspace.style.opacity = '0.55';
+
+    fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: orderFetchController.signal })
+      .then(res => res.text())
+      .then(html => {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const newWorkspace = doc.getElementById('ordersWorkspaceContainer');
+        const newTotalBadge = doc.getElementById('ordersFilteredTotalBadge');
+        const newStatusSelect = doc.getElementById('filterStatusSelect');
+
+        if (newWorkspace && workspace) {
+          workspace.innerHTML = newWorkspace.innerHTML;
+        }
+        if (newTotalBadge) {
+          const curTotal = document.getElementById('ordersFilteredTotalBadge');
+          if (curTotal) curTotal.innerText = newTotalBadge.innerText;
+        }
+        if (newStatusSelect && statusSel) {
+          statusSel.innerHTML = newStatusSelect.innerHTML;
+          statusSel.value = orderFilterState.status || 'ALL';
+        }
+        window.history.replaceState({}, '', url);
+        if (workspace) workspace.style.opacity = '1';
+        if (scrollEl) scrollEl.scrollTop = savedScrollTop;
+      })
+      .catch(err => {
+        if (err.name !== 'AbortError' && workspace) workspace.style.opacity = '1';
+      });
+  }
+
+  function submitOrderFilterForm() {
+    applyOrderFilter({
+      keyword: document.getElementById('filterKeywordInput')?.value || '',
+      status: document.getElementById('filterStatusSelect')?.value || 'ALL',
+      startDate: document.getElementById('filterStartDate')?.value || '',
+      endDate: document.getElementById('filterEndDate')?.value || '',
+      page: 1
+    });
+  }
+
+  function debouncedOrderKeyword(val) {
+    clearTimeout(orderKeywordTimer);
+    orderKeywordTimer = setTimeout(() => {
+      applyOrderFilter({ keyword: val, page: 1 });
+    }, 350);
+  }
+
+  function resetOrderFilters() {
+    const kw = document.getElementById('filterKeywordInput');
+    const st = document.getElementById('filterStatusSelect');
+    const sd = document.getElementById('filterStartDate');
+    const ed = document.getElementById('filterEndDate');
+    if (kw) kw.value = '';
+    if (st) st.value = 'ALL';
+    if (sd) sd.value = '';
+    if (ed) ed.value = '';
+    applyOrderFilter({ keyword: '', status: 'ALL', startDate: '', endDate: '', page: 1 });
+  }
+
+  // 1. CHỌN NHANH MỐC THỜI GIAN LỌC (AJAX - KHÔNG NHẢY TRANG)
   function setQuickDate(type) {
     const startInput = document.getElementById('filterStartDate');
     const endInput = document.getElementById('filterEndDate');
-    const form = document.getElementById('orderFilterForm');
     const today = new Date();
 
     function formatDate(d) {
@@ -444,7 +671,7 @@
       startInput.value = '';
       endInput.value = '';
     }
-    form.submit();
+    submitOrderFilterForm();
   }
 
   // 2. KHÔI PHỤC VỊ TRÍ CUỘN SAU KHI LOAD TRANG
@@ -473,11 +700,20 @@
 
   // 3. XÁC NHẬN HỦY ĐƠN
   function confirmCancelOrder(event, form) {
-    if (confirm('Bạn có chắc muốn hủy đơn này? Tồn kho hoa quả sẽ được hoàn lại tự động.')) {
-      handleOrderStatusSubmit(event, form);
+    const reasonInput = prompt('Bạn có chắc muốn hủy đơn này? Tồn kho hoa quả sẽ được hoàn lại tự động.\nNhập lý do hủy đơn (nếu có):', '');
+    if (reasonInput === null) {
+      event.preventDefault();
       return false;
     }
-    event.preventDefault();
+    let reasonField = form.querySelector('input[name="cancelReason"]');
+    if (!reasonField) {
+      reasonField = document.createElement('input');
+      reasonField.type = 'hidden';
+      reasonField.name = 'cancelReason';
+      form.appendChild(reasonField);
+    }
+    reasonField.value = reasonInput.trim() || 'Quản trị viên hủy đơn';
+    handleOrderStatusSubmit(event, form);
     return false;
   }
 
@@ -581,6 +817,12 @@
     }
 
     // B. Cập nhật Action Buttons tương ứng
+    const rowEl = document.getElementById('order-row-' + orderId);
+    const isHanoiRow = rowEl ? (rowEl.getAttribute('data-is-hanoi') === 'true') : true;
+    const regionNameRow = rowEl ? (rowEl.getAttribute('data-region-name') || 'Hà Nội') : 'Hà Nội';
+    const autoBtnBg = isHanoiRow ? 'bg-teal-600 hover:bg-teal-700' : 'bg-purple-600 hover:bg-purple-700';
+    const autoBtnLabel = isHanoiRow ? '⚡ Tự điều phối (HN)' : '⚡ Đẩy ĐVVC thứ 3';
+
     let actionsHtml = '<div class="flex items-center justify-center gap-1.5 flex-wrap">';
     
     if (status === 'CONFIRMED') {
@@ -593,6 +835,10 @@
             <svg class="w-3.5 h-3.5"><use href="#icon-inventory"/></svg> Đóng gói
           </button>
         </form>
+        <button type="button" onclick="autoDispatchSingleRow('${orderId}', '${orderId}', \${isHanoiRow}, '\${regionNameRow}', this)"
+                class="px-2.5 py-1.5 \${autoBtnBg} text-white rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-sm transition-all">
+          <span>\${autoBtnLabel}</span>
+        </button>
         <form action="${contextPath}/admin/orders" method="POST" class="inline" onsubmit="return confirmCancelOrder(event, this);">
           <input type="hidden" name="action" value="updateStatus">
           <input type="hidden" name="orderId" value="${orderId}">
@@ -603,17 +849,11 @@
         </form>
       `;
     } else if (status === 'PACKING') {
-      const shipBtnText = hasEmail ? 'Đi giao (Báo Gmail)' : 'Đi giao (Khách SĐT)';
-      const shipIcon = hasEmail ? 'icon-mail' : 'icon-delivery';
       actionsHtml += `
-        <form action="${contextPath}/admin/orders" method="POST" class="inline" onsubmit="handleOrderStatusSubmit(event, this)">
-          <input type="hidden" name="action" value="updateStatus">
-          <input type="hidden" name="orderId" value="${orderId}">
-          <input type="hidden" name="status" value="SHIPPING">
-          <button type="submit" class="px-2.5 py-1.5 bg-sky-600 text-white hover:bg-sky-700 rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-sm transition-all" title="Giao hàng">
-            <svg class="w-3.5 h-3.5"><use href="#${shipIcon}"/></svg> ${shipBtnText}
-          </button>
-        </form>
+        <button type="button" onclick="autoDispatchSingleRow('${orderId}', '${orderId}', \${isHanoiRow}, '\${regionNameRow}', this)"
+                class="px-2.5 py-1.5 \${autoBtnBg} text-white rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-sm transition-all">
+          <span>\${autoBtnLabel}</span>
+        </button>
         <form action="${contextPath}/admin/orders" method="POST" class="inline" onsubmit="return confirmCancelOrder(event, this);">
           <input type="hidden" name="action" value="updateStatus">
           <input type="hidden" name="orderId" value="${orderId}">
@@ -745,18 +985,37 @@
     }
   }
 
-  // 7. ĐIỀU PHỐI SHIPPER NỘI BỘ FRUITABLES
-  function openDispatchModal(orderId, orderCode, recipient, address, slot) {
+  // 7. ĐIỀU PHỐI VẬN CHUYỂN (PHÂN TÍCH HÀ NỘI -> RANDOM SHIPPER HỆ THỐNG / NGOÀI HÀ NỘI -> ĐVVC THỨ 3)
+  function openDispatchModal(orderId, orderCode, recipient, address, slot, isHanoi, regionName) {
     document.getElementById('dispatchOrderId').value = orderId;
     document.getElementById('dispatchOrderCodeDisplay').innerText = '#' + orderCode;
     document.getElementById('dispatchRecipientDisplay').innerText = recipient || 'Khách hàng';
     document.getElementById('dispatchAddressDisplay').innerText = address || 'Theo thông tin đơn';
-    
+
     let slotText = '⚡ Hỏa tốc 1 - 2H';
     if (slot === 'SLOT_MORNING') slotText = '🌅 Buổi Sáng (08:30 - 11:30)';
     else if (slot === 'SLOT_AFTERNOON') slotText = '☀️ Buổi Chiều (14:00 - 17:00)';
     else if (slot === 'SLOT_EVENING') slotText = '🌙 Buổi Tối (18:30 - 20:30)';
     document.getElementById('dispatchSlotDisplay').innerText = slotText;
+
+    const regionAlert = document.getElementById('dispatchRegionAnalysisAlert');
+    const selectEl = document.getElementById('dispatchShipperSelect');
+    const estEl = document.getElementById('dispatchEstimatedTimeInput');
+
+    if (regionAlert) {
+      if (isHanoi) {
+        regionAlert.className = 'p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-[11px] flex items-center gap-2';
+        regionAlert.innerHTML = '<span>📍 <strong>Khu vực Hà Nội:</strong> Hệ thống đề xuất điều phối ngẫu nhiên cho <strong>Shipper nội bộ Fruitables</strong> (giao hỏa tốc 45-90 phút).</span>';
+        if (estEl) estEl.value = '[Nội thành Hà Nội] Giao hỏa tốc 45 - 90 phút';
+      } else {
+        regionAlert.className = 'p-3 rounded-xl bg-purple-50 border border-purple-200 text-purple-900 text-[11px] flex items-center gap-2';
+        regionAlert.innerHTML = '<span>🚚 <strong>Ngoài phạm vi Hà Nội (' + (regionName || 'Ngoại tỉnh') + '):</strong> Hệ thống đề xuất bàn giao <strong>Đơn vị vận chuyển bên thứ 3</strong> (GHTK, GHN, Viettel Post, J&amp;T).</span>';
+        if (estEl) estEl.value = '[Liên tỉnh - ' + (regionName || 'Ngoại tỉnh') + '] Giao lạnh 1 - 2 ngày';
+      }
+    }
+    if (selectEl) {
+      selectEl.value = 'AUTO';
+    }
 
     const modal = document.getElementById('dispatchShipperModal');
     if (modal) {
@@ -770,6 +1029,94 @@
     if (modal) {
       modal.classList.add('hidden');
       modal.classList.remove('flex');
+    }
+  }
+
+  // 7.1. ĐIỀU PHỐI TỰ ĐỘNG 1 ĐƠN HÀNG TRỰC TIẾP TRÊN DÒNG
+  async function autoDispatchSingleRow(orderId, orderCode, isHanoi, regionName, btn) {
+    const originalHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin inline-block"><use href="#icon-spinner"/></svg>';
+    }
+    try {
+      const resp = await fetch('${pageContext.request.contextPath}/admin/orders/dispatch', {
+        method: 'POST',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'
+        },
+        body: new URLSearchParams({
+          orderId: orderId,
+          dispatchMode: 'AUTO',
+          shipperId: 'AUTO'
+        }).toString()
+      });
+      const data = await resp.json();
+      if (data.success) {
+        const row = document.getElementById('order-row-' + orderId);
+        const hasEmail = row ? (row.getAttribute('data-has-email') === 'true') : false;
+        updateRowStatusInPlace(orderId, 'SHIPPING', '${pageContext.request.contextPath}', hasEmail);
+
+        const badgeCell = document.getElementById('order-status-badge-' + orderId);
+        if (badgeCell && data.shipperName) {
+          const icon = data.isThirdParty ? '🚚' : '🛵';
+          badgeCell.innerHTML += '<div class="text-[10px] text-on-surface-variant font-medium mt-1 truncate max-w-[165px]">' + icon + ' ' + data.shipperName + '</div>';
+        }
+        showToast('Đơn #' + orderCode + ': ' + data.message, 'success');
+      } else {
+        showToast('Lỗi: ' + (data.message || 'Không thể điều phối'), 'error');
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = originalHtml;
+        }
+      }
+    } catch (e) {
+      console.error(e);
+      showToast('Lỗi kết nối khi điều phối đơn hàng', 'error');
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+      }
+    }
+  }
+
+  // 7.2. DUYỆT NHANH & ĐIỀU PHỐI THEO HẠNG MỤC (CẬP NHẬT AJAX TẠI CHỖ)
+  async function runQuickBatchAction(batchCategory, label, count) {
+    if (!count || count <= 0) {
+      showToast('Hiện không có đơn hàng nào thuộc hạng mục này cần xử lý.', 'error');
+      return;
+    }
+    if (!confirm('Xác nhận thực hiện: "' + label + '" cho ' + count + ' đơn hàng?')) {
+      return;
+    }
+    try {
+      const resp = await fetch('${pageContext.request.contextPath}/admin/orders', {
+        method: 'POST',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          'Accept': 'application/json',
+          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'
+        },
+        body: new URLSearchParams({
+          action: 'quickBatchAction',
+          batchCategory: batchCategory,
+          keyword: orderFilterState.keyword || '',
+          filterStatus: 'ALL',
+          startDate: orderFilterState.startDate || '',
+          endDate: orderFilterState.endDate || ''
+        }).toString()
+      });
+      const data = await resp.json();
+      if (data.success) {
+        showToast(data.message || ('Đã xử lý ' + data.processedCount + ' đơn hàng!'), 'success');
+        applyOrderFilter({});
+      } else {
+        showToast('Lỗi: ' + (data.message || 'Không thể xử lý hàng loạt'), 'error');
+      }
+    } catch (e) {
+      console.error(e);
+      showToast('Lỗi kết nối máy chủ khi xử lý hàng loạt', 'error');
     }
   }
 
@@ -832,6 +1179,19 @@
         document.getElementById('modalOrderNotes').innerText = order.orderNotes;
       } else {
         notesBox.classList.add('hidden');
+      }
+
+      const cancelBox = document.getElementById('modalCancelReasonContainer');
+      const cancelText = document.getElementById('modalCancelReasonText');
+      if (cancelBox && cancelText) {
+        if (order.status === 'CANCELLED' || (order.cancelReason && order.cancelReason.trim() !== '')) {
+          cancelBox.classList.remove('hidden');
+          cancelText.innerText = (order.cancelReason && order.cancelReason.trim() !== '')
+            ? order.cancelReason
+            : 'Không có lý do cụ thể';
+        } else {
+          cancelBox.classList.add('hidden');
+        }
       }
 
       // Vận chuyển & Shipper
@@ -932,7 +1292,7 @@
   }
 </script>
 
-<!-- MODAL ĐIỀU PHỐI SHIPPER NỘI BỘ -->
+<!-- MODAL ĐIỀU PHỐI VẬN CHUYỂN (SHIPPER HỆ THỐNG HÀ NỘI & ĐVVC BÊN THỨ 3 NGOẠI TỈNH) -->
 <div id="dispatchShipperModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 transition-opacity">
   <div class="bg-surface-container-lowest rounded-2xl max-w-md w-full p-6 shadow-2xl border border-outline-variant transform transition-transform">
     <div class="flex items-center justify-between pb-3 border-b border-surface-variant">
@@ -940,7 +1300,7 @@
         <span class="w-8 h-8 rounded-full bg-amber-500/20 text-amber-600 flex items-center justify-center font-bold text-sm">
           <svg class="w-4 h-4"><use href="#icon-shipper"/></svg>
         </span>
-        <h3 class="font-headline-md text-base text-on-surface font-bold">Bàn Giao Shipper Nội Bộ</h3>
+        <h3 class="font-headline-md text-base text-on-surface font-bold">Điều Phối Vận Chuyển Đơn Hàng</h3>
       </div>
       <button type="button" onclick="closeDispatchModal()" class="text-on-surface-variant hover:text-on-surface p-1 rounded-lg">
         <svg class="w-4 h-4"><use href="#icon-close"/></svg>
@@ -964,31 +1324,40 @@
           <span class="text-on-surface-variant">Khung giờ:</span>
           <span class="font-bold text-amber-600" id="dispatchSlotDisplay">--</span>
         </div>
-        <div class="pt-1 border-t border-surface-variant text-[11px] text-on-surface-variant truncate" id="dispatchAddressDisplay">
+        <div class="pt-1 border-t border-surface-variant text-[11px] text-on-surface-variant" id="dispatchAddressDisplay">
           --
         </div>
       </div>
 
+      <!-- Khung báo kết quả phân tích địa chỉ Hà Nội hay Ngoại tỉnh -->
+      <div id="dispatchRegionAnalysisAlert" class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-[11px] flex items-center gap-2">
+        <span>Phân tích địa chỉ: Tự động phân luồng Hà Nội / Ngoại tỉnh</span>
+      </div>
+
       <div>
-        <label class="block text-xs font-bold text-on-surface mb-1.5">Chọn tài xế giao hàng Fruitables <span class="text-red-500">*</span></label>
-        <select name="shipperId" required class="w-full px-3 py-2.5 rounded-xl border border-outline-variant bg-surface-container-low text-xs font-medium focus:border-primary outline-none">
-          <c:forEach var="s" items="${shippers}">
-            <option value="${s.id}" ${s.status == 'AVAILABLE' ? 'selected' : ''}>
-              ${s.status == 'AVAILABLE' ? '🟢 Sẵn sàng' : '🟡 Đang bận'} - ${s.fullName} (${s.phone} - ${s.vehiclePlate})
-            </option>
-          </c:forEach>
+        <label class="block text-xs font-bold text-on-surface mb-1.5">Phương thức &amp; Đơn vị Vận chuyển <span class="text-red-500">*</span></label>
+        <select name="shipperId" id="dispatchShipperSelect" required class="w-full px-3 py-2.5 rounded-xl border border-outline-variant bg-surface-container-low text-xs font-medium focus:border-primary outline-none">
+          <option value="AUTO" selected>⚡ Tự động theo khu vực (Hà Nội &rarr; Random Shipper / Ngoài HN &rarr; ĐVVC thứ 3)</option>
+          <optgroup label="🛵 Đội ngũ Shipper hệ thống Fruitables (Khu vực Hà Nội)">
+            <c:forEach var="s" items="${shippers}">
+              <option value="${s.id}">
+                ${s.status == 'AVAILABLE' ? '🟢 Sẵn sàng' : '🟡 Đang bận'} - ${s.fullName} (${s.phone} - ${s.vehiclePlate})
+              </option>
+            </c:forEach>
+          </optgroup>
+          <optgroup label="🚚 Đơn vị vận chuyển bên thứ 3 (Ngoài phạm vi Hà Nội)">
+            <option value="3PL:GHTK">🚚 Giao Hàng Tiết Kiệm (GHTK Cold-Chain)</option>
+            <option value="3PL:GHN">🚚 Giao Hàng Nhanh (GHN Express)</option>
+            <option value="3PL:VTP">🚚 Viettel Post (ViettelPost Cold-Chain)</option>
+            <option value="3PL:JNT">🚚 J&amp;T Express (J&amp;T Fresh)</option>
+          </optgroup>
         </select>
       </div>
 
       <div>
         <label class="block text-xs font-bold text-on-surface mb-1.5">Thời gian dự kiến giao đến:</label>
-        <input type="text" name="estimatedTime" value="Giao trong 45 - 60 phút" placeholder="Ví dụ: Giao trước 11:30..."
+        <input type="text" name="estimatedTime" id="dispatchEstimatedTimeInput" value="Giao trong 45 - 60 phút" placeholder="Ví dụ: Giao trước 11:30..."
                class="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface-container-low text-xs focus:border-primary outline-none">
-      </div>
-
-      <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-[11px] flex items-center gap-2">
-        <svg class="w-4 h-4 text-sky-600 flex-shrink-0"><use href="#icon-info"/></svg>
-        <span>Hệ thống sẽ tự động chuyển trạng thái đơn sang <strong>SHIPPING</strong>, sinh mã vận đơn và gửi thông báo cho khách.</span>
       </div>
 
       <div class="flex items-center justify-end gap-2 pt-3 border-t border-surface-variant">
@@ -996,7 +1365,7 @@
           Hủy bỏ
         </button>
         <button type="submit" class="px-5 py-2 text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white rounded-xl shadow-md flex items-center gap-1.5">
-          <svg class="w-4 h-4 text-white"><use href="#icon-send"/></svg> Bàn giao ngay
+          <svg class="w-4 h-4 text-white"><use href="#icon-send"/></svg> Xác nhận Điều phối
         </button>
       </div>
     </form>
@@ -1041,6 +1410,18 @@
 
       <!-- Content State -->
       <div id="modalContentState" class="hidden space-y-6">
+        <!-- Lý do hủy đơn (hiển thị khi đơn bị hủy) -->
+        <div id="modalCancelReasonContainer" class="hidden p-4 rounded-xl bg-red-50 border border-red-200 text-red-900 flex items-start gap-3">
+          <svg class="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5"><use href="#icon-alert"/></svg>
+          <div class="space-y-1 flex-1">
+            <div class="font-bold text-xs text-red-700 uppercase tracking-wider">Đơn hàng đã bị hủy</div>
+            <div class="text-xs">
+              <span class="text-red-700/80">Lý do hủy đơn: </span>
+              <strong id="modalCancelReasonText" class="text-red-900">--</strong>
+            </div>
+          </div>
+        </div>
+
         <!-- 2 Cards: Thông tin khách hàng & Thông tin vận chuyển -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <!-- Thẻ Người nhận -->

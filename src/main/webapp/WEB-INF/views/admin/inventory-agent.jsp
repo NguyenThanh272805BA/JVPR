@@ -33,7 +33,9 @@
       </div>
     </div>
     <div class="flex items-center gap-4">
-      <a href="${pageContext.request.contextPath}/admin/inventory-agent?refresh=true" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-outline-variant bg-surface hover:bg-surface-container text-xs font-semibold transition-all shadow-xs cursor-pointer">
+      <a href="${pageContext.request.contextPath}/admin/inventory-agent?refresh=true"
+         onclick="this.classList.add('opacity-70','pointer-events-none'); this.querySelector('span.material-symbols-outlined').classList.add('animate-spin');"
+         class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-outline-variant bg-surface hover:bg-surface-container text-xs font-semibold transition-all shadow-xs cursor-pointer">
         <span class="material-symbols-outlined text-base">refresh</span> Quét Lại Kho (AI)
       </a>
       <div class="h-8 w-px bg-slate-200"></div>

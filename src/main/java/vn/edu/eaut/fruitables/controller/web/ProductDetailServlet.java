@@ -38,9 +38,18 @@ public class ProductDetailServlet extends HttpServlet {
                     request.setAttribute("product", product);
                     request.setAttribute("reviews", reviewDAO.findByProductId(productId));
 
-                    // 3. Kiểm tra điều kiện đánh giá của user hiện tại để hiển thị UI phù hợp
+                    // 3. Kiểm tra vai trò và điều kiện đánh giá của user hiện tại
                     javax.servlet.http.HttpSession session = request.getSession(false);
                     vn.edu.eaut.fruitables.model.entity.UserModel currentUser = (session != null) ? (vn.edu.eaut.fruitables.model.entity.UserModel) session.getAttribute("USERMODEL") : null;
+                    boolean isInternalStaff = currentUser != null && currentUser.getRoleId() != null
+                            && (currentUser.getRoleId() == 1 || currentUser.getRoleId() == 2 || currentUser.getRoleId() == 4);
+                    request.setAttribute("isInternalStaff", isInternalStaff);
+
+                    // Chỉ Admin (1), Nhân viên Sale (2) và Shipper (4) mới được xem phân tích tổng hợp đánh giá nội bộ
+                    if (isInternalStaff) {
+                        request.setAttribute("reviewSummary", reviewDAO.getProductReviewSummaryById(productId));
+                    }
+
                     if (currentUser != null) {
                         Long validOrderId = reviewDAO.getValidOrderIdForReview(currentUser.getId(), productId);
                         boolean alreadyReviewed = reviewDAO.hasAlreadyReviewed(currentUser.getId(), productId);
