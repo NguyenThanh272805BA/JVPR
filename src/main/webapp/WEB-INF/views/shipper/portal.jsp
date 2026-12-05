@@ -135,18 +135,28 @@
                 <div class="text-[10px] text-slate-500 mt-0.5">Cần hẹn lại / Hoàn kho</div>
             </a>
 
-            <!-- Tiền COD cần thu -->
-            <div class="p-3.5 rounded-2xl bg-white border border-slate-200">
-                <div class="flex items-center justify-between text-amber-600 mb-1">
-                    <span class="text-[11px] font-bold uppercase tracking-wider">Tiền COD giữ</span>
-                    <span class="material-symbols-outlined text-lg">payments</span>
+            <!-- Tiền COD cần thu & đối soát -->
+            <div class="p-3.5 rounded-2xl bg-white border border-slate-200 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between text-amber-600 mb-1">
+                        <span class="text-[11px] font-bold uppercase tracking-wider">COD đang giữ</span>
+                        <span class="material-symbols-outlined text-lg">payments</span>
+                    </div>
+                    <div class="text-xl sm:text-2xl font-black text-amber-700 truncate" title="<fmt:formatNumber value='${shiftSummary.codHeldTotal}' type='number'/> ₫">
+                        <fmt:formatNumber value="${shiftSummary.codHeldTotal != null ? shiftSummary.codHeldTotal : 0}" type="number" groupingUsed="true"/> ₫
+                    </div>
+                    <div class="text-[10px] text-slate-500 mt-0.5 space-y-0.5">
+                        <div>TM: <strong><fmt:formatNumber value="${shiftSummary.codHeldCash != null ? shiftSummary.codHeldCash : 0}" type="number" groupingUsed="true"/> ₫</strong> • CK hộ: <strong><fmt:formatNumber value="${shiftSummary.codHeldTransfer != null ? shiftSummary.codHeldTransfer : 0}" type="number" groupingUsed="true"/> ₫</strong></div>
+                        <div>Chờ thu: <fmt:formatNumber value="${shiftSummary.codPending != null ? shiftSummary.codPending : 0}" type="number" groupingUsed="true"/> ₫<c:if test="${shiftSummary.codPendingConfirm > 0}"> • Chờ duyệt: <span class="text-sky-600 font-bold"><fmt:formatNumber value="${shiftSummary.codPendingConfirm}" type="number" groupingUsed="true"/> ₫</span></c:if></div>
+                    </div>
                 </div>
-                <div class="text-xl sm:text-2xl font-black text-amber-700 truncate" title="<fmt:formatNumber value='${shiftSummary.codCollected}' type='number'/> ₫">
-                    <fmt:formatNumber value="${shiftSummary.codCollected != null ? shiftSummary.codCollected : 0}" type="number" groupingUsed="true"/> ₫
-                </div>
-                <div class="text-[10px] text-slate-500 mt-0.5">
-                    Chờ thu: <fmt:formatNumber value="${shiftSummary.codPending != null ? shiftSummary.codPending : 0}" type="number" groupingUsed="true"/> ₫
-                </div>
+                <c:if test="${shiftSummary.codHeldTotal > 0}">
+                    <button type="button" onclick="openSettlementModal(null, 'Tất cả đơn COD đang giữ', ${shiftSummary.codHeldTotal})"
+                            class="mt-2 w-full py-1.5 px-2.5 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold rounded-xl transition-colors flex items-center justify-center gap-1 shadow-xs">
+                        <span class="material-symbols-outlined text-xs">account_balance_wallet</span>
+                        <span>Báo đã nộp tiền</span>
+                    </button>
+                </c:if>
             </div>
         </div>
 
@@ -251,15 +261,40 @@
                                     <div class="text-base sm:text-lg font-black ${order.paymentMethod == 'COD' ? 'text-amber-600' : 'text-emerald-600'}">
                                         <fmt:formatNumber value="${order.totalAmount}" type="number" groupingUsed="true"/> ₫
                                     </div>
-                                    <div class="text-[10px] font-bold">
+                                    <div class="text-[10px] font-bold space-y-1">
                                         <c:choose>
                                             <c:when test="${order.paymentMethod == 'COD'}">
                                                 <c:choose>
                                                     <c:when test="${order.paymentStatus == 'PAID'}">
-                                                        <span class="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">ĐÃ THU COD</span>
+                                                        <div>
+                                                            <c:choose>
+                                                                <c:when test="${order.codCollectionMethod == 'BANK_TRANSFER'}">
+                                                                    <span class="text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200">CK QUA SHIPPER</span>
+                                                                </c:when>
+                                                                <c:when test="${order.codCollectionMethod == 'SHOP_QR'}">
+                                                                    <span class="text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">CK THẲNG SHOP</span>
+                                                                </c:when>
+                                                                <c:otherwise>
+                                                                    <span class="text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">THU TIỀN MẶT</span>
+                                                                </c:otherwise>
+                                                            </c:choose>
+                                                        </div>
+                                                        <div>
+                                                            <c:choose>
+                                                                <c:when test="${order.codSettlementStatus == 'SETTLED'}">
+                                                                    <span class="text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">Đã quyết toán</span>
+                                                                </c:when>
+                                                                <c:when test="${order.codSettlementStatus == 'PENDING_CONFIRM'}">
+                                                                    <span class="text-sky-700 bg-sky-100 px-1.5 py-0.5 rounded">Chờ Admin duyệt</span>
+                                                                </c:when>
+                                                                <c:otherwise>
+                                                                    <span class="text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">Đang giữ tiền</span>
+                                                                </c:otherwise>
+                                                            </c:choose>
+                                                        </div>
                                                     </c:when>
                                                     <c:otherwise>
-                                                        <span class="text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">CẦN THU TIỀN MẶT</span>
+                                                        <span class="text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">CẦN THU TIỀN COD</span>
                                                     </c:otherwise>
                                                 </c:choose>
                                             </c:when>
@@ -358,6 +393,14 @@
                                             class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors flex items-center gap-1 border border-slate-200 touch-action-btn">
                                         <span class="material-symbols-outlined text-base">inventory_2</span>
                                         <span>Hoàn về kho</span>
+                                    </button>
+                                </c:if>
+
+                                <c:if test="${(order.status == 'DELIVERED' || order.status == 'COMPLETED') && order.paymentMethod == 'COD' && (empty order.codSettlementStatus || order.codSettlementStatus == 'UNSETTLED')}">
+                                    <button type="button" onclick="openSettlementModal(${order.id}, '${order.orderCode}', ${order.totalAmount})"
+                                            class="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition-colors flex items-center gap-1 shadow-sm touch-action-btn">
+                                        <span class="material-symbols-outlined text-base">account_balance_wallet</span>
+                                        <span>Báo đã nộp tiền</span>
                                     </button>
                                 </c:if>
                             </div>
@@ -508,26 +551,177 @@
         </div>
     </div>
 
+    <!-- ========================================================================= -->
+    <!-- MODAL 3: XÁC MINH THU TIỀN COD KHI GIAO THÀNH CÔNG                         -->
+    <!-- ========================================================================= -->
+    <div id="codVerifyModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+        <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col">
+            <div class="p-4 bg-emerald-50 border-b border-emerald-100 flex items-center justify-between">
+                <div class="flex items-center gap-2 text-emerald-800 font-bold text-sm">
+                    <span class="material-symbols-outlined text-lg">payments</span>
+                    <span>Xác minh thu tiền COD: <span id="codModalOrderCode" class="font-mono"></span></span>
+                </div>
+                <button type="button" onclick="closeCodVerifyModal()" class="text-slate-400 hover:text-slate-600">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+
+            <form id="codVerifyForm" onsubmit="submitCodDelivery(event)" class="p-4 sm:p-6 space-y-4">
+                <input type="hidden" id="codOrderId" name="orderId">
+                <input type="hidden" name="action" value="deliver_success">
+
+                <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between text-xs">
+                    <span class="font-semibold text-amber-900">Số tiền cần thu của khách:</span>
+                    <span id="codModalAmount" class="text-base font-black text-amber-700"></span>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-2">Hình thức khách thanh toán thực tế <span class="text-rose-500">*</span></label>
+                    <div class="space-y-2 text-xs">
+                        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                            <input type="radio" name="codMethod" value="CASH" checked onchange="toggleTxRefInput()" class="mt-0.5 text-emerald-600 focus:ring-emerald-600">
+                            <div>
+                                <div class="font-bold text-slate-800">Tiền mặt trực tiếp (Shipper giữ tiền)</div>
+                                <div class="text-[11px] text-slate-500">Khách trả tiền mặt; hệ thống ghi vào công nợ Shipper cần nộp cuối ca.</div>
+                            </div>
+                        </label>
+                        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                            <input type="radio" name="codMethod" value="BANK_TRANSFER" onchange="toggleTxRefInput()" class="mt-0.5 text-emerald-600 focus:ring-emerald-600">
+                            <div>
+                                <div class="font-bold text-slate-800">Khách chuyển khoản cho Shipper cầm hộ</div>
+                                <div class="text-[11px] text-slate-500">Khách CK vào TK cá nhân Shipper; đánh dấu tách riêng để Shipper CK lại cho Shop.</div>
+                            </div>
+                        </label>
+                        <label class="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+                            <input type="radio" name="codMethod" value="SHOP_QR" onchange="toggleTxRefInput()" class="mt-0.5 text-emerald-600 focus:ring-emerald-600">
+                            <div>
+                                <div class="font-bold text-emerald-700">Khách quét QR chuyển thẳng TK Cửa hàng</div>
+                                <div class="text-[11px] text-slate-500">Tiền đã vào thẳng TK Shop, tự động quyết toán xong (không tính vào nợ Shipper).</div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Mã giao dịch / Ghi chú thu tiền (Nếu chuyển khoản)</label>
+                    <input type="text" name="txRef" id="codTxRef" placeholder="Ví dụ: Mã GD VCB 449182 hoặc Khách trả đủ..."
+                           class="w-full text-xs rounded-xl border-slate-200 bg-slate-50 p-2.5 focus:border-emerald-600 focus:bg-white outline-none">
+                </div>
+
+                <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeCodVerifyModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors">
+                        Hủy
+                    </button>
+                    <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors shadow-sm flex items-center gap-1.5">
+                        <span class="material-symbols-outlined text-sm">task_alt</span>
+                        <span>Xác nhận giao & thu tiền</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL 4: BÁO ĐÃ NỘP TIỀN COD VỀ CỬA HÀNG                                   -->
+    <!-- ========================================================================= -->
+    <div id="settlementModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+        <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col">
+            <div class="p-4 bg-amber-50 border-b border-amber-100 flex items-center justify-between">
+                <div class="flex items-center gap-2 text-amber-800 font-bold text-sm">
+                    <span class="material-symbols-outlined text-lg">account_balance_wallet</span>
+                    <span>Nộp tiền COD: <span id="settleTargetLabel" class="font-mono"></span></span>
+                </div>
+                <button type="button" onclick="closeSettlementModal()" class="text-slate-400 hover:text-slate-600">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+
+            <form id="settlementForm" onsubmit="submitCodSettlement(event)" class="p-4 sm:p-6 space-y-4">
+                <input type="hidden" id="settleOrderId" name="orderId">
+                <input type="hidden" name="shipperId" value="${currentShipper.id}">
+                <input type="hidden" name="action" value="submit_settlement">
+
+                <div class="p-3 bg-amber-50/70 border border-amber-200 rounded-xl flex items-center justify-between text-xs">
+                    <span class="font-semibold text-amber-900">Tổng tiền xác nhận bàn giao:</span>
+                    <span id="settleAmountText" class="text-base font-black text-amber-700"></span>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Thông tin bàn giao / Mã chuyển khoản về Shop <span class="text-rose-500">*</span></label>
+                    <textarea name="settlementNote" id="settlementNote" rows="2" required
+                              placeholder="Ví dụ: Đã chuyển khoản toàn bộ về TK MB của Shop (mã GD 992104) / Đã nộp tiền mặt cho thu ngân ca tối"
+                              class="w-full text-xs rounded-xl border-slate-200 bg-slate-50 p-2.5 focus:border-amber-600 focus:bg-white outline-none"></textarea>
+                </div>
+
+                <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeSettlementModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors">
+                        Đóng
+                    </button>
+                    <button type="submit" class="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors shadow-sm flex items-center gap-1.5">
+                        <span class="material-symbols-outlined text-sm">send</span>
+                        <span>Gửi Admin đối soát</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- JAVASCRIPT XỬ LÝ SỰ KIỆN GIAO HÀNG VÀ AJAX -->
     <script>
         const contextPath = '${pageContext.request.contextPath}';
         const currentTab = '${activeTab}';
         const currentShipperId = '${currentShipper.id}';
 
-        // 1. Xác nhận giao thành công
+        // 1. Xác nhận giao thành công (Mở modal xác minh thu tiền nếu là đơn COD)
         function confirmDeliverySuccess(orderId, orderCode, codAmount) {
-            let msg = 'Bạn có chắc chắn muốn xác nhận đã giao thành công đơn hàng #' + orderCode + '?';
             if (codAmount > 0) {
-                const formatted = new Intl.NumberFormat('vi-VN').format(codAmount) + ' ₫';
-                msg = 'Đơn hàng #' + orderCode + ' có tiền mặt COD cần thu là: ' + formatted + '.\n\nBạn đã nhận đủ số tiền này từ khách hàng chưa?';
+                document.getElementById('codOrderId').value = orderId;
+                document.getElementById('codModalOrderCode').innerText = orderCode;
+                document.getElementById('codModalAmount').innerText = new Intl.NumberFormat('vi-VN').format(codAmount) + ' ₫';
+                document.getElementById('codTxRef').value = '';
+                document.querySelector('input[name="codMethod"][value="CASH"]').checked = true;
+                toggleTxRefInput();
+                document.getElementById('codVerifyModal').classList.remove('hidden');
+                return;
             }
 
+            const msg = 'Xác nhận đã giao thành công đơn hàng đã thanh toán online #' + orderCode + '?';
             if (!confirm(msg)) return;
+            sendDeliverySuccess(orderId, 'CASH', '');
+        }
+
+        function closeCodVerifyModal() {
+            document.getElementById('codVerifyModal').classList.add('hidden');
+        }
+
+        function toggleTxRefInput() {
+            const selected = document.querySelector('input[name="codMethod"]:checked')?.value;
+            const input = document.getElementById('codTxRef');
+            if (!input) return;
+            input.required = (selected === 'BANK_TRANSFER' || selected === 'SHOP_QR');
+        }
+
+        function submitCodDelivery(e) {
+            e.preventDefault();
+            const orderId = document.getElementById('codOrderId').value;
+            const codMethod = document.querySelector('input[name="codMethod"]:checked')?.value || 'CASH';
+            const txRef = document.getElementById('codTxRef').value || '';
+            closeCodVerifyModal();
+            sendDeliverySuccess(orderId, codMethod, txRef);
+        }
+
+        function sendDeliverySuccess(orderId, codMethod, txRef) {
+            const params = new URLSearchParams();
+            params.append('action', 'deliver_success');
+            params.append('orderId', orderId);
+            params.append('codMethod', codMethod);
+            params.append('txRef', txRef);
+            params.append('notes', 'Giao hàng thành công bởi tài xế');
 
             fetch(contextPath + '/shipper/portal', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
-                body: 'action=deliver_success&orderId=' + orderId + '&notes=' + encodeURIComponent('Giao hàng thành công bởi tài xế')
+                body: params.toString()
             })
             .then(res => res.json())
             .then(data => {
@@ -541,6 +735,44 @@
             .catch(err => {
                 console.error(err);
                 alert('Có lỗi xảy ra khi kết nối máy chủ!');
+            });
+        }
+
+        // 1b. Báo nộp tiền COD về Shop
+        function openSettlementModal(orderId, label, amount) {
+            document.getElementById('settleOrderId').value = orderId ? orderId : '';
+            document.getElementById('settleTargetLabel').innerText = label;
+            document.getElementById('settleAmountText').innerText = new Intl.NumberFormat('vi-VN').format(amount || 0) + ' ₫';
+            document.getElementById('settlementNote').value = '';
+            document.getElementById('settlementModal').classList.remove('hidden');
+        }
+
+        function closeSettlementModal() {
+            document.getElementById('settlementModal').classList.add('hidden');
+        }
+
+        function submitCodSettlement(e) {
+            e.preventDefault();
+            const form = document.getElementById('settlementForm');
+            const params = new URLSearchParams(new FormData(form)).toString();
+            fetch(contextPath + '/shipper/portal', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
+                body: params
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    closeSettlementModal();
+                    alert(data.message);
+                    location.href = contextPath + '/shipper/portal?shipperId=' + currentShipperId + '&tab=' + currentTab + '&msg=' + encodeURIComponent(data.message);
+                } else {
+                    alert('Lỗi: ' + data.message);
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert('Lỗi kết nối tới máy chủ!');
             });
         }
 
@@ -645,5 +877,28 @@
             });
         }
     </script>
+    <c:if test="${not empty sessionScope.USERMODEL}">
+    <script>
+        (function() {
+            if (window.__fruitablesPresenceStarted) return;
+            window.__fruitablesPresenceStarted = true;
+            const pingUrl = '${pageContext.request.contextPath}/api/presence/ping';
+            function sendPresencePing() {
+                fetch(pingUrl, { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                    .then(res => {
+                        if (res.status === 401) {
+                            window.location.href = '${pageContext.request.contextPath}/login?message=AccountLocked';
+                        }
+                    })
+                    .catch(() => {});
+            }
+            sendPresencePing();
+            setInterval(sendPresencePing, 25000);
+            document.addEventListener('visibilitychange', function() {
+                if (!document.hidden) sendPresencePing();
+            });
+        })();
+    </script>
+    </c:if>
 </body>
 </html>

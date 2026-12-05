@@ -37,16 +37,25 @@
         </div>
 
         <div class="flex items-center gap-4">
-            <button type="button" onclick="openCreateEmployeeModal()"
-                    class="px-4 py-2 bg-primary hover:bg-primary-container text-white text-xs font-bold rounded-xl shadow-sm transition-all flex items-center gap-1.5">
-                <span class="material-symbols-outlined text-base">person_add</span>
-                <span>Thêm Nhân viên mới</span>
-            </button>
+            <c:if test="${sessionScope.USERMODEL.roleId == 1}">
+                <button type="button" onclick="openCreateEmployeeModal()"
+                        class="px-4 py-2 bg-primary hover:bg-primary-container text-white text-xs font-bold rounded-xl shadow-sm transition-all flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-base">person_add</span>
+                    <span>Thêm Nhân viên mới</span>
+                </button>
+            </c:if>
 
             <div class="flex items-center gap-3 border-l border-slate-200 pl-4">
                 <div class="flex flex-col text-right">
                     <span class="font-bold text-xs text-on-surface">${sessionScope.USERMODEL.fullName != null ? sessionScope.USERMODEL.fullName : 'Admin'}</span>
-                    <span class="text-[10px] text-purple-700 font-bold bg-purple-50 px-1.5 py-0.2 rounded">Super Admin</span>
+                    <c:choose>
+                        <c:when test="${sessionScope.USERMODEL.roleId == 1}">
+                            <span class="text-[10px] text-purple-700 font-bold bg-purple-50 px-1.5 py-0.2 rounded">Super Admin</span>
+                        </c:when>
+                        <c:otherwise>
+                            <span class="text-[10px] text-blue-700 font-bold bg-blue-50 px-1.5 py-0.2 rounded">Nhân viên Sale</span>
+                        </c:otherwise>
+                    </c:choose>
                 </div>
                 <span class="material-symbols-outlined text-4xl text-primary flex-shrink-0">account_circle</span>
             </div>
@@ -66,6 +75,12 @@
                 <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2 animate-fade-in">
                     <span class="material-symbols-outlined text-base">check_circle</span>
                     <span><c:out value="${param.msg}"/></span>
+                </div>
+            </c:if>
+            <c:if test="${not empty param.errorMsg}">
+                <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center gap-2 animate-fade-in">
+                    <span class="material-symbols-outlined text-base">error</span>
+                    <span><c:out value="${param.errorMsg}"/></span>
                 </div>
             </c:if>
             <c:if test="${param.error == 'permission_denied'}">
@@ -97,7 +112,13 @@
                     <div>
                         <span class="text-xs text-slate-500 font-bold uppercase tracking-wider">Tổng nhân sự nội bộ</span>
                         <div class="text-2xl font-black text-slate-800 mt-1">${employeeStats.totalEmployees != null ? employeeStats.totalEmployees : 0}</div>
-                        <div class="text-[11px] text-slate-400 mt-1">Đang hoạt động: <strong>${employeeStats.activeCount != null ? employeeStats.activeCount : 0}</strong></div>
+                        <div class="text-[11px] text-emerald-600 font-bold mt-1 flex items-center gap-1.5">
+                            <span class="relative flex h-2 w-2">
+                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                            </span>
+                            <span>Đang online: <strong id="realtimeOnlineEmployeeCount">${onlineEmployeeCount != null ? onlineEmployeeCount : 0}</strong></span>
+                        </div>
                     </div>
                     <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center">
                         <span class="material-symbols-outlined text-2xl">corporate_fare</span>
@@ -211,11 +232,17 @@
                                         <tr class="hover:bg-slate-50 transition-colors">
                                             <!-- Nhân sự -->
                                             <td class="py-3.5 px-4">
+                                                <c:set var="isEmpOnline" value="${onlineUserIds != null && onlineUserIds.contains(emp.id)}" />
                                                 <div class="flex items-center gap-3">
-                                                    <img src="${emp.avatarUrl != null ? emp.avatarUrl : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}"
-                                                         class="w-10 h-10 rounded-full object-cover border-2 border-slate-200 shadow-sm flex-shrink-0">
+                                                    <div class="relative flex-shrink-0">
+                                                        <img src="${emp.avatarUrl != null ? emp.avatarUrl : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}"
+                                                             class="w-10 h-10 rounded-full object-cover border-2 border-slate-200 shadow-sm">
+                                                        <span data-presence-dot="${emp.id}"
+                                                              class="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white ${isEmpOnline ? 'bg-emerald-500' : 'bg-slate-300'}"
+                                                              title="${isEmpOnline ? 'Đang online' : 'Ngoại tuyến'}"></span>
+                                                    </div>
                                                     <div>
-                                                        <span class="font-bold text-slate-900 block text-xs">${emp.fullName}</span>
+                                                        <span class="font-bold text-slate-900 block text-xs"><c:out value="${emp.fullName}"/></span>
                                                         <span class="text-[10px] text-slate-400 font-mono">ID: #${emp.id}</span>
                                                     </div>
                                                 </div>
@@ -282,54 +309,81 @@
                                                 </c:choose>
                                             </td>
 
-                                            <!-- Trạng thái -->
+                                            <!-- Trạng thái hoạt động thời gian thực & tài khoản -->
                                             <td class="py-3.5 px-4 text-center">
-                                                <c:choose>
-                                                    <c:when test="${emp.status == 'ACTIVE'}">
-                                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-                                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Đang trực
+                                                <div class="flex flex-col items-center gap-1">
+                                                    <span data-presence-badge="${emp.id}"
+                                                          data-account-status="${emp.status}"
+                                                          class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-bold text-[10px] ${isEmpOnline ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'}">
+                                                        <c:choose>
+                                                            <c:when test="${isEmpOnline}">
+                                                                <span class="relative flex h-2 w-2">
+                                                                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                                                    <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                                                                </span>
+                                                                <span>Đang online</span>
+                                                            </c:when>
+                                                            <c:otherwise>
+                                                                <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                                                                <span>Ngoại tuyến</span>
+                                                            </c:otherwise>
+                                                        </c:choose>
+                                                    </span>
+                                                    <c:if test="${emp.status != 'ACTIVE'}">
+                                                        <span class="inline-flex items-center gap-1 px-2 py-0.2 rounded-full bg-rose-100 text-rose-700 font-bold text-[9px]">
+                                                            <span class="material-symbols-outlined text-[11px]">lock</span> Đã khóa
                                                         </span>
-                                                    </c:when>
-                                                    <c:otherwise>
-                                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">
-                                                            <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> Đã khóa
-                                                        </span>
-                                                    </c:otherwise>
-                                                </c:choose>
+                                                    </c:if>
+                                                </div>
                                             </td>
 
                                             <!-- Phân quyền & Thao tác -->
                                             <td class="py-3.5 px-4 text-center">
-                                                <div class="flex items-center justify-center gap-1.5">
-                                                    <!-- Nút Đổi Role / Phân quyền -->
-                                                    <button type="button" onclick="openRoleModal(${emp.id}, '${emp.fullName}', ${emp.roleId}, '${emp.status}', '${emp.vehiclePlate != null ? emp.vehiclePlate : ''}')"
-                                                            class="px-2.5 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-[11px] border border-purple-200 transition-colors flex items-center gap-1 shadow-sm"
-                                                            title="Phân quyền hoặc chuyển đổi vai trò nhân viên">
-                                                        <span class="material-symbols-outlined text-sm">manage_accounts</span>
-                                                        <span>Phân quyền</span>
-                                                    </button>
+                                                <c:choose>
+                                                    <c:when test="${sessionScope.USERMODEL.roleId == 1}">
+                                                        <div class="flex items-center justify-center gap-1.5">
+                                                            <!-- Nút Đổi Role / Phân quyền -->
+                                                            <button type="button"
+                                                                    data-id="${emp.id}"
+                                                                    data-name="<c:out value='${emp.fullName}'/>"
+                                                                    data-role="${emp.roleId}"
+                                                                    data-status="${emp.status}"
+                                                                    data-plate="<c:out value="${emp.vehiclePlate}" default=""/>"
+                                                                    onclick="openRoleModalFromBtn(this)"
+                                                                    class="px-2.5 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-[11px] border border-purple-200 transition-colors flex items-center gap-1 shadow-sm"
+                                                                    title="Phân quyền hoặc chuyển đổi vai trò nhân viên">
+                                                                <span class="material-symbols-outlined text-sm">manage_accounts</span>
+                                                                <span>Phân quyền</span>
+                                                            </button>
 
-                                                    <!-- Nút Khóa / Mở khóa -->
-                                                    <form action="${pageContext.request.contextPath}/admin/employees" method="POST" class="inline"
-                                                          onsubmit="return confirm('Bạn có chắc chắn muốn ${emp.status == 'ACTIVE' ? 'KHÓA' : 'KÍCH HOẠT'} tài khoản nhân viên này?');">
-                                                        <input type="hidden" name="action" value="toggle_status"/>
-                                                        <input type="hidden" name="userId" value="${emp.id}"/>
-                                                        <input type="hidden" name="status" value="${emp.status == 'ACTIVE' ? 'LOCKED' : 'ACTIVE'}"/>
+                                                            <!-- Nút Khóa / Mở khóa -->
+                                                            <form action="${pageContext.request.contextPath}/admin/employees" method="POST" class="inline"
+                                                                  onsubmit="return confirm('Bạn có chắc chắn muốn ${emp.status == 'ACTIVE' ? 'KHÓA' : 'KÍCH HOẠT'} tài khoản nhân viên này?');">
+                                                                <input type="hidden" name="action" value="toggle_status"/>
+                                                                <input type="hidden" name="userId" value="${emp.id}"/>
+                                                                <input type="hidden" name="status" value="${emp.status == 'ACTIVE' ? 'LOCKED' : 'ACTIVE'}"/>
 
-                                                        <c:choose>
-                                                            <c:when test="${emp.status == 'ACTIVE'}">
-                                                                <button type="submit" class="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-colors" title="Khóa tài khoản này">
-                                                                    <span class="material-symbols-outlined text-sm">lock</span>
-                                                                </button>
-                                                            </c:when>
-                                                            <c:otherwise>
-                                                                <button type="submit" class="p-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-600 transition-colors" title="Kích hoạt tài khoản">
-                                                                    <span class="material-symbols-outlined text-sm">lock_open</span>
-                                                                </button>
-                                                            </c:otherwise>
-                                                        </c:choose>
-                                                    </form>
-                                                </div>
+                                                                <c:choose>
+                                                                    <c:when test="${emp.status == 'ACTIVE'}">
+                                                                        <button type="submit" class="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-colors" title="Khóa tài khoản này">
+                                                                            <span class="material-symbols-outlined text-sm">lock</span>
+                                                                        </button>
+                                                                    </c:when>
+                                                                    <c:otherwise>
+                                                                        <button type="submit" class="p-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-600 transition-colors" title="Kích hoạt tài khoản">
+                                                                            <span class="material-symbols-outlined text-sm">lock_open</span>
+                                                                        </button>
+                                                                    </c:otherwise>
+                                                                </c:choose>
+                                                            </form>
+                                                        </div>
+                                                    </c:when>
+                                                    <c:otherwise>
+                                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-400 text-[10px] font-semibold">
+                                                            <span class="material-symbols-outlined text-xs">visibility</span> Chỉ xem
+                                                        </span>
+                                                    </c:otherwise>
+                                                </c:choose>
                                             </td>
                                         </tr>
                                     </c:forEach>
@@ -470,6 +524,7 @@
                     <option value="1">Quản trị viên (Super Admin - Toàn quyền)</option>
                     <option value="2">Nhân viên Bán hàng (Sale - Duyệt đơn & CSKH)</option>
                     <option value="4">Tài xế Giao hàng (Shipper - Nhận đơn & Giao)</option>
+                    <option value="3">Khách hàng (Customer - Hạ quyền về tài khoản thường)</option>
                 </select>
             </div>
 
@@ -522,6 +577,16 @@
         }
     }
 
+    function openRoleModalFromBtn(btn) {
+        openRoleModal(
+            btn.dataset.id,
+            btn.dataset.name,
+            btn.dataset.role,
+            btn.dataset.status,
+            btn.dataset.plate
+        );
+    }
+
     function openRoleModal(userId, fullName, roleId, status, vehiclePlate) {
         document.getElementById('editUserId').value = userId;
         document.getElementById('editFullName').innerText = fullName;
@@ -545,6 +610,66 @@
             group.classList.add('hidden');
         }
     }
+
+    // =========================================================================
+    // CẬP NHẬT TRẠNG THÁI ONLINE THEO THỜI GIAN THỰC (REAL-TIME POLLING 5 GIÂY)
+    // =========================================================================
+    (function() {
+        const statusUrl = '${pageContext.request.contextPath}/api/presence/status';
+
+        function formatRelativeLastSeen(lastSeenMs, serverTime) {
+            if (!lastSeenMs) return 'Ngoại tuyến';
+            const diffSec = Math.max(1, Math.floor((serverTime - lastSeenMs) / 1000));
+            if (diffSec < 60) return 'Offline vừa xong';
+            const diffMin = Math.floor(diffSec / 60);
+            if (diffMin < 60) return 'Offline ' + diffMin + ' phút trước';
+            const diffHour = Math.floor(diffMin / 60);
+            if (diffHour < 24) return 'Offline ' + diffHour + ' giờ trước';
+            return 'Ngoại tuyến';
+        }
+
+        function refreshOnlineStatus() {
+            fetch(statusUrl, { credentials: 'same-origin', cache: 'no-store' })
+                .then(res => res.ok ? res.json() : null)
+                .then(data => {
+                    if (!data || !Array.isArray(data.onlineUserIds)) return;
+                    const onlineSet = new Set(data.onlineUserIds.map(String));
+                    const lastSeen = data.lastSeen || {};
+                    const serverTime = data.serverTime || Date.now();
+                    let visibleOnlineCount = 0;
+
+                    document.querySelectorAll('[data-presence-badge]').forEach(badge => {
+                        const uid = String(badge.getAttribute('data-presence-badge'));
+                        const isOnline = onlineSet.has(uid);
+                        if (isOnline) {
+                            visibleOnlineCount++;
+                            badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-bold text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-200';
+                            badge.innerHTML = '<span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span></span><span>Đang online</span>';
+                        } else {
+                            const label = formatRelativeLastSeen(lastSeen[uid], serverTime);
+                            badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-bold text-[10px] bg-slate-100 text-slate-500 border border-slate-200';
+                            badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span><span>' + label + '</span>';
+                        }
+                    });
+
+                    document.querySelectorAll('[data-presence-dot]').forEach(dot => {
+                        const uid = String(dot.getAttribute('data-presence-dot'));
+                        const isOnline = onlineSet.has(uid);
+                        dot.className = 'absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-white ' + (isOnline ? 'bg-emerald-500' : 'bg-slate-300');
+                        dot.title = isOnline ? 'Đang online' : 'Ngoại tuyến';
+                    });
+
+                    const counterEl = document.getElementById('realtimeOnlineEmployeeCount');
+                    if (counterEl) {
+                        counterEl.innerText = visibleOnlineCount;
+                    }
+                })
+                .catch(() => {});
+        }
+
+        refreshOnlineStatus();
+        setInterval(refreshOnlineStatus, 5000);
+    })();
 </script>
 </body>
 </html>

@@ -16,8 +16,11 @@ public class UserServiceImpl implements IUserService {
 
     @Override
     public UserModel login(String identifier, String password) {
-        UserModel user = userDAO.findByUsernameOrPhoneOrEmail(identifier);
-        if (user != null) {
+        if (identifier == null || identifier.trim().isEmpty() || password == null) {
+            return null;
+        }
+        UserModel user = userDAO.findByUsernameOrPhoneOrEmail(identifier.trim());
+        if (user != null && user.getPasswordHash() != null) {
             String hashInput = SecurityUtil.hashPassword(password);
             if (user.getPasswordHash().equals(hashInput)) {
                 return user;

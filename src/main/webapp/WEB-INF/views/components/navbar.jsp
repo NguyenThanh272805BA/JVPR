@@ -704,3 +704,27 @@
         window.addEventListener('scroll', handleScroll, { passive: true });
     })();
 </script>
+
+<c:if test="${not empty sessionScope.USERMODEL}">
+<script>
+    (function() {
+        if (window.__fruitablesPresenceStarted) return;
+        window.__fruitablesPresenceStarted = true;
+        const pingUrl = '${pageContext.request.contextPath}/api/presence/ping';
+        function sendPresencePing() {
+            fetch(pingUrl, { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(res => {
+                    if (res.status === 401) {
+                        window.location.href = '${pageContext.request.contextPath}/login?message=AccountLocked';
+                    }
+                })
+                .catch(() => {});
+        }
+        sendPresencePing();
+        setInterval(sendPresencePing, 25000);
+        document.addEventListener('visibilitychange', function() {
+            if (!document.hidden) sendPresencePing();
+        });
+    })();
+</script>
+</c:if>

@@ -56,6 +56,12 @@
                     <c:out value="${message}"/>
                 </div>
             </c:if>
+            <c:if test="${param.message == 'AccountLocked'}">
+                <div class="bg-error-container text-error p-3 rounded-md mb-6 font-body-md flex items-center shadow-sm">
+                    <span class="material-symbols-outlined mr-2">lock</span>
+                    <span>Tài khoản của bạn đã bị khóa hoặc ngừng hoạt động. Vui lòng liên hệ quản trị viên!</span>
+                </div>
+            </c:if>
 
             <!-- BẮT ĐẦU FORM XỬ LÝ ĐĂNG NHẬP (HỖ TRỢ USERNAME / SĐT / EMAIL) -->
             <form action="${pageContext.request.contextPath}/login" method="POST" class="space-y-6">

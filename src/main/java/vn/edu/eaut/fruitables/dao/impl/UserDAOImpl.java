@@ -424,9 +424,10 @@ public class UserDAOImpl extends AbstractDAO<UserModel> implements IUserDAO {
                 String shipperSql = "INSERT INTO shippers (user_id, full_name, phone, vehicle_plate, avatar_url, status) " +
                                     "VALUES (?, ?, ?, ?, ?, 'AVAILABLE')";
                 try (PreparedStatement psShp = conn.prepareStatement(shipperSql)) {
+                    String safePhone = (user.getPhone() != null && !user.getPhone().trim().isEmpty()) ? user.getPhone().trim() : "0900000000";
                     psShp.setLong(1, newUserId);
                     psShp.setString(2, user.getFullName());
-                    psShp.setString(3, user.getPhone());
+                    psShp.setString(3, safePhone);
                     psShp.setString(4, (vehiclePlate != null && !vehiclePlate.trim().isEmpty()) ? vehiclePlate.trim() : "29X1-888.88");
                     psShp.setString(5, user.getAvatarUrl() != null ? user.getAvatarUrl() : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150");
                     psShp.executeUpdate();
@@ -456,48 +457,86 @@ public class UserDAOImpl extends AbstractDAO<UserModel> implements IUserDAO {
             conn.setAutoCommit(false);
 
             String sql = "UPDATE users SET role_id = ?, status = ? WHERE id = ?";
+            int updatedRows;
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setInt(1, newRoleId);
                 ps.setString(2, status);
                 ps.setLong(3, userId);
-                ps.executeUpdate();
+                updatedRows = ps.executeUpdate();
             }
 
-            // Đồng bộ hồ sơ Shipper nếu vai trò là Role 4
+            if (updatedRows == 0) {
+                conn.rollback();
+                return false;
+            }
+
+            boolean isLocked = "LOCKED".equalsIgnoreCase(status);
+
+            // Đồng bộ hồ sơ Shipper khi vai trò là Role 4 hoặc rời khỏi Role 4
             if (newRoleId == 4) {
-                String checkSql = "SELECT id FROM shippers WHERE user_id = ?";
+                String checkSql = "SELECT id, status FROM shippers WHERE user_id = ?";
                 boolean exists = false;
+                String currentShipperStatus = null;
                 try (PreparedStatement psCheck = conn.prepareStatement(checkSql)) {
                     psCheck.setLong(1, userId);
                     try (ResultSet rs = psCheck.executeQuery()) {
-                        exists = rs.next();
+                        if (rs.next()) {
+                            exists = true;
+                            currentShipperStatus = rs.getString("status");
+                        }
                     }
                 }
 
                 if (exists) {
+                    String nextShipperStatus = isLocked ? "OFFLINE"
+                            : ("OFFLINE".equalsIgnoreCase(currentShipperStatus) ? "AVAILABLE" : currentShipperStatus);
                     if (vehiclePlate != null && !vehiclePlate.trim().isEmpty()) {
-                        String upSql = "UPDATE shippers SET vehicle_plate = ? WHERE user_id = ?";
+                        String upSql = "UPDATE shippers SET vehicle_plate = ?, status = ? WHERE user_id = ?";
                         try (PreparedStatement psUp = conn.prepareStatement(upSql)) {
                             psUp.setString(1, vehiclePlate.trim());
+                            psUp.setString(2, nextShipperStatus != null ? nextShipperStatus : "AVAILABLE");
+                            psUp.setLong(3, userId);
+                            psUp.executeUpdate();
+                        }
+                    } else {
+                        String upStatusSql = "UPDATE shippers SET status = ? WHERE user_id = ?";
+                        try (PreparedStatement psUp = conn.prepareStatement(upStatusSql)) {
+                            psUp.setString(1, nextShipperStatus != null ? nextShipperStatus : "AVAILABLE");
                             psUp.setLong(2, userId);
                             psUp.executeUpdate();
                         }
                     }
                 } else {
-                    // Chưa có trong bảng shippers -> lấy thông tin user để insert
-                    UserModel u = findById(userId);
-                    if (u != null) {
-                        String insSql = "INSERT INTO shippers (user_id, full_name, phone, vehicle_plate, avatar_url, status) " +
-                                        "VALUES (?, ?, ?, ?, ?, 'AVAILABLE')";
-                        try (PreparedStatement psIns = conn.prepareStatement(insSql)) {
-                            psIns.setLong(1, userId);
-                            psIns.setString(2, u.getFullName());
-                            psIns.setString(3, u.getPhone() != null ? u.getPhone() : "0900000000");
-                            psIns.setString(4, (vehiclePlate != null && !vehiclePlate.trim().isEmpty()) ? vehiclePlate.trim() : "29X1-999.99");
-                            psIns.setString(5, u.getAvatarUrl() != null ? u.getAvatarUrl() : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150");
-                            psIns.executeUpdate();
+                    // Chưa có trong bảng shippers -> đọc thông tin user trên cùng connection để insert
+                    String userFetchSql = "SELECT full_name, phone, avatar_url FROM users WHERE id = ?";
+                    try (PreparedStatement psUser = conn.prepareStatement(userFetchSql)) {
+                        psUser.setLong(1, userId);
+                        try (ResultSet rs = psUser.executeQuery()) {
+                            if (rs.next()) {
+                                String fullName = rs.getString("full_name");
+                                String phone = rs.getString("phone");
+                                String avatarUrl = rs.getString("avatar_url");
+                                String insSql = "INSERT INTO shippers (user_id, full_name, phone, vehicle_plate, avatar_url, status) " +
+                                                "VALUES (?, ?, ?, ?, ?, ?)";
+                                try (PreparedStatement psIns = conn.prepareStatement(insSql)) {
+                                    psIns.setLong(1, userId);
+                                    psIns.setString(2, fullName != null ? fullName : "Shipper #" + userId);
+                                    psIns.setString(3, (phone != null && !phone.trim().isEmpty()) ? phone.trim() : "0900000000");
+                                    psIns.setString(4, (vehiclePlate != null && !vehiclePlate.trim().isEmpty()) ? vehiclePlate.trim() : "29X1-999.99");
+                                    psIns.setString(5, (avatarUrl != null && !avatarUrl.trim().isEmpty()) ? avatarUrl : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150");
+                                    psIns.setString(6, isLocked ? "OFFLINE" : "AVAILABLE");
+                                    psIns.executeUpdate();
+                                }
+                            }
                         }
                     }
+                }
+            } else {
+                // Nếu chuyển từ Shipper sang vai trò khác (Admin/Sale/Customer) -> đưa hồ sơ shipper về OFFLINE để không bị điều phối đơn
+                String offSql = "UPDATE shippers SET status = 'OFFLINE' WHERE user_id = ?";
+                try (PreparedStatement psOff = conn.prepareStatement(offSql)) {
+                    psOff.setLong(1, userId);
+                    psOff.executeUpdate();
                 }
             }
 

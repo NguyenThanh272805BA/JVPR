@@ -99,11 +99,13 @@
             <svg class="w-5 h-5 flex-shrink-0"><use href="#icon-delivery"/></svg>
             <span>Giao Hàng</span>
         </a>
+        <c:if test="${sessionScope.USERMODEL.roleId == 1}">
         <a class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 ${reqURI.contains('/shipper/portal') ? 'bg-amber-600 text-white shadow-md font-bold' : 'text-amber-800 bg-amber-50/70 hover:bg-amber-100 font-semibold'}" 
            href="${pageContext.request.contextPath}/shipper/portal">
             <svg class="w-5 h-5 flex-shrink-0 text-amber-600"><use href="#icon-shipper"/></svg>
             <span>Cổng Tài Xế (Portal)</span>
         </a>
+        </c:if>
 
         <!-- NHÓM 4: QUẢN LÝ TÀI KHOẢN -->
         <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-3 pt-3 pb-1">
@@ -172,3 +174,27 @@
         </a>
     </div>
 </aside>
+
+<c:if test="${not empty sessionScope.USERMODEL}">
+<script>
+    (function() {
+        if (window.__fruitablesPresenceStarted) return;
+        window.__fruitablesPresenceStarted = true;
+        const pingUrl = '${pageContext.request.contextPath}/api/presence/ping';
+        function sendPresencePing() {
+            fetch(pingUrl, { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(res => {
+                    if (res.status === 401) {
+                        window.location.href = '${pageContext.request.contextPath}/login?message=AccountLocked';
+                    }
+                })
+                .catch(() => {});
+        }
+        sendPresencePing();
+        setInterval(sendPresencePing, 25000);
+        document.addEventListener('visibilitychange', function() {
+            if (!document.hidden) sendPresencePing();
+        });
+    })();
+</script>
+</c:if>

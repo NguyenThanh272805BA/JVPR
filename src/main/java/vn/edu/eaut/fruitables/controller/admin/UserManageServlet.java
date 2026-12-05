@@ -3,6 +3,7 @@ package vn.edu.eaut.fruitables.controller.admin;
 import com.google.gson.Gson;
 import vn.edu.eaut.fruitables.dao.impl.UserDAOImpl;
 import vn.edu.eaut.fruitables.model.entity.UserModel;
+import vn.edu.eaut.fruitables.util.OnlineUserTracker;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -66,7 +67,7 @@ public class UserManageServlet extends HttpServlet {
         // BẢO MẬT & PHÂN QUYỀN (RBAC):
         // 1. Chỉ Super Admin (Role 1) mới có quyền thay đổi vai trò hoặc trạng thái tài khoản
         if (currentUser == null || currentUser.getRoleId() == null || currentUser.getRoleId() != 1) {
-            response.sendRedirect(request.getContextPath() + "/admin/users?error=permission_denied");
+            response.sendRedirect(request.getContextPath() + "/admin/customers?error=permission_denied");
             return;
         }
 
@@ -75,19 +76,27 @@ public class UserManageServlet extends HttpServlet {
             Integer roleId = Integer.parseInt(request.getParameter("roleId"));
             String status = request.getParameter("status");
 
+            if (roleId < 1 || roleId > 4 || (!"ACTIVE".equalsIgnoreCase(status) && !"LOCKED".equalsIgnoreCase(status))) {
+                response.sendRedirect(request.getContextPath() + "/admin/customers?error=invalid_status");
+                return;
+            }
+
             // 2. Chống tự khóa tài khoản hoặc tự hạ quyền (Prevent Self-Lockout & Self-Demotion)
             if (currentUser.getId().equals(id)) {
                 if (roleId != 1 || "LOCKED".equalsIgnoreCase(status)) {
-                    response.sendRedirect(request.getContextPath() + "/admin/users?error=cannot_modify_self");
+                    response.sendRedirect(request.getContextPath() + "/admin/customers?error=cannot_modify_self");
                     return;
                 }
             }
 
-            userDAO.updateUserRoleAndStatus(id, roleId, status);
-            response.sendRedirect(request.getContextPath() + "/admin/users?msg=success");
+            String normalizedStatus = status.trim().toUpperCase();
+            userDAO.updateEmployeeRoleAndStatus(id, roleId, normalizedStatus, null);
+            UserModel freshUser = userDAO.findById(id);
+            OnlineUserTracker.syncOrInvalidateUserSessions(id, freshUser);
+            response.sendRedirect(request.getContextPath() + "/admin/customers?msg=status_updated");
         } catch (Exception e) {
             e.printStackTrace();
-            response.sendRedirect(request.getContextPath() + "/admin/users?error=system_error");
+            response.sendRedirect(request.getContextPath() + "/admin/customers?error=system_error");
         }
     }
 }

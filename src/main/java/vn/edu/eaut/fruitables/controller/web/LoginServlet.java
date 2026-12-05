@@ -5,6 +5,7 @@ import vn.edu.eaut.fruitables.model.entity.UserModel;
 import vn.edu.eaut.fruitables.service.IUserService;
 import vn.edu.eaut.fruitables.service.impl.UserServiceImpl;
 import vn.edu.eaut.fruitables.util.DBConnectionUtil;
+import vn.edu.eaut.fruitables.util.OnlineUserTracker;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -59,6 +60,8 @@ public class LoginServlet extends HttpServlet {
 
             HttpSession session = request.getSession();
             session.setAttribute("USERMODEL", user);
+            session.setAttribute("USERMODEL_LAST_SYNC", System.currentTimeMillis());
+            OnlineUserTracker.markOnline(user.getId(), session);
 
             if ("on".equals(remember)) {
                 Cookie cookieUser = new Cookie("rememberIdentifier", identifier);
