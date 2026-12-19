@@ -1,7 +1,9 @@
 package vn.edu.eaut.fruitables.controller.admin;
 
 import vn.edu.eaut.fruitables.model.entity.ProductModel;
+import vn.edu.eaut.fruitables.service.ICategoryService;
 import vn.edu.eaut.fruitables.service.IProductService;
+import vn.edu.eaut.fruitables.service.impl.CategoryServiceImpl;
 import vn.edu.eaut.fruitables.service.impl.ProductServiceImpl;
 
 import javax.servlet.ServletException;
@@ -19,10 +21,12 @@ import java.io.IOException;
 public class ProductEditServlet extends HttpServlet {
 
     private IProductService productService;
+    private ICategoryService categoryService;
     private static final String UPLOAD_DIR = "assets/uploads";
 
     public ProductEditServlet() {
         this.productService = new ProductServiceImpl();
+        this.categoryService = new CategoryServiceImpl();
     }
 
     @Override
@@ -33,6 +37,7 @@ public class ProductEditServlet extends HttpServlet {
             ProductModel product = productService.findById(id);
             if (product != null) {
                 request.setAttribute("product", product);
+                request.setAttribute("categories", categoryService.findAll());
                 // Tái sử dụng lại form của tính năng Thêm
                 request.getRequestDispatcher("/WEB-INF/views/admin/product-form.jsp").forward(request, response);
                 return;
@@ -78,6 +83,11 @@ public class ProductEditServlet extends HttpServlet {
 
             boolean isFreeShipping = request.getParameter("isFreeShipping") != null;
 
+            String origin = trimToNull(request.getParameter("origin"));
+            String farmName = trimToNull(request.getParameter("farmName"));
+            String certification = trimToNull(request.getParameter("certification"));
+            String harvestInfo = trimToNull(request.getParameter("harvestInfo"));
+
             int stock = Integer.parseInt(request.getParameter("stock"));
             String description = request.getParameter("description");
             boolean status = request.getParameter("status") != null;
@@ -119,6 +129,10 @@ public class ProductEditServlet extends HttpServlet {
             product.setWeightGram(weightGram);
             product.setStorageType(storageType);
             product.setIsFreeShipping(isFreeShipping);
+            product.setOrigin(origin);
+            product.setFarmName(farmName);
+            product.setCertification(certification);
+            product.setHarvestInfo(harvestInfo);
 
             // Cập nhật CSDL
             productService.updateProduct(product);
@@ -139,5 +153,11 @@ public class ProductEditServlet extends HttpServlet {
             }
         }
         return "";
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

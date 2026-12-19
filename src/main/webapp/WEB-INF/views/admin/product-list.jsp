@@ -377,28 +377,28 @@
                 <table class="w-full text-left border-collapse">
                     <thead>
                     <tr class="border-b border-surface-variant bg-surface-container-low text-on-surface-variant font-label-bold text-xs uppercase tracking-wider">
-                        <th class="py-4 px-5">Mã SP</th>
-                        <th class="py-4 px-5">Sản phẩm</th>
-                        <th class="py-4 px-4">Danh mục</th>
-                        <th class="py-4 px-4">Giá bán</th>
-                        <th class="py-4 px-4">Mức tồn kho</th>
-                        <th class="py-4 px-4">Quy cách ship</th>
-                        <th class="py-4 px-4">Trạng thái</th>
-                        <th class="py-4 px-5 text-center">Thao tác</th>
+                        <th class="py-3.5 px-3">Mã SP</th>
+                        <th class="py-3.5 px-3">Sản phẩm</th>
+                        <th class="py-3.5 px-3">Danh mục</th>
+                        <th class="py-3.5 px-3">Giá bán</th>
+                        <th class="py-3.5 px-3">Tồn kho</th>
+                        <th class="py-3.5 px-3">Quy cách</th>
+                        <th class="py-3.5 px-3">Trạng thái</th>
+                        <th class="py-3.5 px-3 text-center sticky right-0 bg-surface-container-low z-10 shadow-[-6px_0_12px_-6px_rgba(0,0,0,0.08)]">Thao tác</th>
                     </tr>
                     </thead>
                     <tbody class="divide-y divide-surface-variant text-sm">
                     <c:forEach var="item" items="${products}">
-                        <tr class="hover:bg-surface-container/50 transition-colors">
+                        <tr class="group hover:bg-surface-container/50 transition-colors">
                             <!-- Mã sản phẩm -->
-                            <td class="py-3.5 px-5 font-mono text-xs font-bold text-primary">
+                            <td class="py-3.5 px-3 font-mono text-xs font-bold text-primary whitespace-nowrap">
                                 #PRD-<c:out value="${item.id}"/>
                             </td>
 
                             <!-- Hình ảnh & Tên sản phẩm -->
-                            <td class="py-3.5 px-5">
-                                <div class="flex items-center gap-3">
-                                    <div class="w-12 h-12 rounded-xl bg-surface-container overflow-hidden border border-outline-variant flex-shrink-0 relative">
+                            <td class="py-3.5 px-3 max-w-[230px]">
+                                <div class="flex items-center gap-2.5">
+                                    <div class="w-11 h-11 rounded-xl bg-surface-container overflow-hidden border border-outline-variant flex-shrink-0 relative">
                                         <img class="w-full h-full object-cover" src="${not empty item.imageUrl ? item.imageUrl : pageContext.request.contextPath.concat('/assets/uploads/no-image.svg')}" onerror="this.onerror=null;this.src='${pageContext.request.contextPath}/assets/uploads/no-image.svg';" alt="${item.name}"/>
                                         <c:if test="${item.isFreeShipping}">
                                             <span class="absolute top-0 right-0 bg-primary text-white text-[8px] px-1 rounded-bl font-bold">Free</span>
@@ -406,25 +406,30 @@
                                     </div>
                                     <div class="min-w-0">
                                         <a href="${pageContext.request.contextPath}/product-detail?id=${item.id}" target="_blank"
-                                           class="font-label-bold text-on-surface hover:text-primary transition-colors line-clamp-1 block text-sm">
+                                           class="font-label-bold text-on-surface hover:text-primary transition-colors line-clamp-1 block text-sm" title="${item.name}">
                                             <c:out value="${item.name}"/>
                                         </a>
-                                        <span class="text-[11px] text-on-surface-variant">
+                                        <span class="text-[11px] text-on-surface-variant block">
                                             Trọng lượng: <c:out value="${item.weightGram != null ? item.weightGram : 500}"/>g
                                         </span>
+                                        <c:if test="${not empty item.origin}">
+                                            <span class="text-[11px] text-emerald-700 font-medium block truncate max-w-[175px]" title="${item.origin}">
+                                                📍 <c:out value="${item.origin}"/><c:if test="${not empty item.certification}"> · <c:out value="${item.certification}"/></c:if>
+                                            </span>
+                                        </c:if>
                                     </div>
                                 </div>
                             </td>
 
                             <!-- Danh mục -->
-                            <td class="py-3.5 px-4">
-                                <span class="px-2.5 py-1 rounded-lg text-xs font-medium bg-surface-container text-on-surface-variant whitespace-nowrap">
+                            <td class="py-3.5 px-3 max-w-[140px]">
+                                <span class="inline-block px-2 py-1 rounded-lg text-[11px] font-medium bg-surface-container text-on-surface-variant leading-snug">
                                     <c:out value="${item.categoryName != null ? item.categoryName : 'Khác'}"/>
                                 </span>
                             </td>
 
                             <!-- Giá bán & Giá khuyến mãi -->
-                            <td class="py-3.5 px-4 whitespace-nowrap">
+                            <td class="py-3.5 px-3 whitespace-nowrap">
                                 <c:choose>
                                     <c:when test="${item.discountPrice != null && item.discountPrice > 0}">
                                         <div class="font-price-tag font-bold text-primary text-sm">
@@ -446,31 +451,31 @@
                             </td>
 
                             <!-- Mức tồn kho với Badge trực quan -->
-                            <td class="py-3.5 px-4 whitespace-nowrap">
+                            <td class="py-3.5 px-3 whitespace-nowrap">
                                 <c:choose>
                                     <c:when test="${item.stock > 20}">
-                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        <span class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                            Còn <c:out value="${item.stock}"/> cái
+                                            Còn <c:out value="${item.stock}"/>
                                         </span>
                                     </c:when>
                                     <c:when test="${item.stock > 0}">
-                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                        <span class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
                                             <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                                            Chỉ còn <c:out value="${item.stock}"/> cái
+                                            Còn <c:out value="${item.stock}"/>
                                         </span>
                                     </c:when>
                                     <c:otherwise>
-                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                        <span class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
                                             <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                                            Hết hàng (0)
+                                            Hết (0)
                                         </span>
                                     </c:otherwise>
                                 </c:choose>
                             </td>
 
                             <!-- Quy cách bảo quản & vận chuyển -->
-                            <td class="py-3.5 px-4 whitespace-nowrap">
+                            <td class="py-3.5 px-3 whitespace-nowrap">
                                 <c:choose>
                                     <c:when test="${item.storageType == 'COLD_CHAIN'}">
                                         <span class="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md border border-sky-200">
@@ -483,15 +488,15 @@
                                         </span>
                                     </c:when>
                                     <c:otherwise>
-                                        <span class="text-xs text-on-surface-variant">Bảo quản thường</span>
+                                        <span class="text-xs text-on-surface-variant">Thường</span>
                                     </c:otherwise>
                                 </c:choose>
                             </td>
 
                             <!-- Trạng thái kinh doanh & Nút Toggle nhanh -->
-                            <td class="py-3.5 px-4 whitespace-nowrap">
+                            <td class="py-3.5 px-3 whitespace-nowrap">
                                 <a href="${pageContext.request.contextPath}/admin/products/toggle-status?id=${item.id}"
-                                   class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold transition-all ${item.status ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'}"
+                                   class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition-all ${item.status ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-slate-200 text-slate-700 hover:bg-slate-300'}"
                                    title="Bấm để ${item.status ? 'ngừng bán' : 'mở bán lại'}">
                                     <span class="material-symbols-outlined text-[14px]">${item.status ? 'toggle_on' : 'toggle_off'}</span>
                                     <span>${item.status ? 'Đang bán' : 'Ngừng bán'}</span>
@@ -499,17 +504,18 @@
                             </td>
 
                             <!-- Nút thao tác Sửa / Xóa -->
-                            <td class="py-3.5 px-5 text-center whitespace-nowrap">
-                                <div class="flex items-center justify-center gap-1">
+                            <td class="py-3.5 px-3 text-center whitespace-nowrap sticky right-0 bg-surface-container-lowest group-hover:bg-surface-container z-10 shadow-[-6px_0_12px_-6px_rgba(0,0,0,0.08)]">
+                                <div class="flex items-center justify-center gap-1.5">
                                     <a href="${pageContext.request.contextPath}/admin/products/edit?id=${item.id}"
-                                       class="w-8 h-8 rounded-lg bg-surface-container hover:bg-primary hover:text-white text-on-surface-variant flex items-center justify-center transition-all shadow-xs"
-                                       title="Chỉnh sửa">
+                                       class="w-8 h-8 rounded-lg bg-sky-50 border border-sky-200 hover:bg-primary hover:border-primary hover:text-white text-sky-700 flex items-center justify-center transition-all shadow-xs"
+                                       title="Chỉnh sửa sản phẩm">
                                         <span class="material-symbols-outlined text-[18px]">edit</span>
                                     </a>
                                     <a href="${pageContext.request.contextPath}/admin/products/delete?id=${item.id}"
-                                       onclick="return confirm('Bạn có chắc chắn muốn xóa sản phẩm \'${item.name}\'?\nNếu sản phẩm đã từng có khách đặt hàng, hệ thống sẽ tự động chuyển sang trạng thái Ngừng bán để bảo toàn dữ liệu.');"
-                                       class="w-8 h-8 rounded-lg bg-surface-container hover:bg-error hover:text-white text-on-surface-variant flex items-center justify-center transition-all shadow-xs"
-                                       title="Xóa / Ngừng bán">
+                                       data-product-name="<c:out value='${item.name}'/>"
+                                       onclick="return confirmDeleteProduct(this);"
+                                       class="w-8 h-8 rounded-lg bg-rose-50 border border-rose-200 hover:bg-error hover:border-error hover:text-white text-rose-600 flex items-center justify-center transition-all shadow-xs"
+                                       title="Xóa / Ngừng bán sản phẩm">
                                         <span class="material-symbols-outlined text-[18px]">delete</span>
                                     </a>
                                 </div>
@@ -539,8 +545,16 @@
     </div>
 </main>
 
-<!-- Script: Toast Notification (Bắt tham số URL) -->
+<!-- Script: Confirm Delete & Toast Notification (Bắt tham số URL) -->
 <script>
+    function confirmDeleteProduct(el) {
+        const productName = el.getAttribute('data-product-name') || '';
+        return confirm(
+            'Bạn có chắc chắn muốn xóa sản phẩm "' + productName + '"?\n' +
+            'Nếu sản phẩm đã từng có đơn hàng, phiếu nhập kho hoặc đánh giá, hệ thống sẽ tự động chuyển sang trạng thái Ngừng bán để bảo toàn dữ liệu.'
+        );
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
         const urlParams = new URLSearchParams(window.location.search);
         const message = urlParams.get('message');
@@ -551,9 +565,16 @@
 
             if (message === 'Success') toastText = 'Thêm sản phẩm thành công!';
             else if (message === 'UpdateSuccess') toastText = 'Cập nhật sản phẩm thành công!';
+            else if (message === 'DeleteHardSuccess') toastText = 'Đã xóa vĩnh viễn sản phẩm khỏi hệ thống!';
+            else if (message === 'DeleteSoftSuccess') {
+                toastText = 'Sản phẩm đã có dữ liệu đơn hàng/kho/đánh giá nên đã được chuyển sang trạng thái Ngừng bán!';
+                toastType = 'warning';
+            }
             else if (message === 'DeleteSuccess') toastText = 'Đã xử lý xóa/ngừng bán sản phẩm thành công!';
-            else if (message === 'Error') {
-                toastText = 'Có lỗi xảy ra trong quá trình xử lý!';
+            else if (message === 'DeleteError' || message === 'Error') {
+                toastText = message === 'DeleteError'
+                    ? 'Không tìm thấy sản phẩm hoặc có lỗi xảy ra khi xóa sản phẩm!'
+                    : 'Có lỗi xảy ra trong quá trình xử lý!';
                 toastType = 'error';
             }
 
@@ -567,11 +588,24 @@
             const container = document.getElementById('toast-container');
             const toast = document.createElement('div');
 
-            const bgColor = type === 'success' ? 'bg-primary' : 'bg-error';
-            const icon = type === 'success' ? 'check_circle' : 'error';
+            let bgColor = 'bg-primary';
+            let icon = 'check_circle';
+            if (type === 'error') {
+                bgColor = 'bg-error';
+                icon = 'error';
+            } else if (type === 'warning') {
+                bgColor = 'bg-amber-600';
+                icon = 'info';
+            }
 
-            toast.className = `px-6 py-4 rounded-xl shadow-xl text-white font-label-bold transition-all duration-300 transform translate-y-[-100%] opacity-0 flex items-center gap-3 ` + bgColor;
-            toast.innerHTML = `<span class="material-symbols-outlined text-[24px]">` + icon + `</span> ` + text;
+            toast.className = `px-6 py-4 rounded-xl shadow-xl text-white font-label-bold transition-all duration-300 transform translate-y-[-100%] opacity-0 flex items-center gap-3 max-w-lg ` + bgColor;
+            const iconSpan = document.createElement('span');
+            iconSpan.className = 'material-symbols-outlined text-[24px] shrink-0';
+            iconSpan.textContent = icon;
+            const textSpan = document.createElement('span');
+            textSpan.textContent = text;
+            toast.appendChild(iconSpan);
+            toast.appendChild(textSpan);
 
             container.appendChild(toast);
 
@@ -584,7 +618,7 @@
                 toast.classList.remove('translate-y-0', 'opacity-100');
                 toast.classList.add('translate-y-[-100%]', 'opacity-0');
                 setTimeout(() => toast.remove(), 300);
-            }, 3000);
+            }, 4500);
         }
     });
 </script>

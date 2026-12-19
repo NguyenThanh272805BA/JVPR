@@ -329,8 +329,26 @@
                     <div class="p-5 flex flex-col flex-grow">
                         <!-- Tên sản phẩm -->
                         <a href="${pageContext.request.contextPath}/product-detail?id=${item.id}" class="hover:text-primary transition-colors">
-                            <h3 class="font-label-bold text-base text-on-surface mb-2 line-clamp-1" title="${item.name}"><c:out value="${item.name}"/></h3>
+                            <h3 class="font-label-bold text-base text-on-surface mb-1.5 line-clamp-1" title="${item.name}"><c:out value="${item.name}"/></h3>
                         </a>
+
+                        <!-- Nguồn gốc & Chứng nhận -->
+                        <c:if test="${not empty item.origin || not empty item.certification}">
+                            <div class="flex items-center flex-wrap gap-1.5 mb-2 text-[11px]">
+                                <c:if test="${not empty item.origin}">
+                                    <span class="inline-flex items-center gap-0.5 text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/70 max-w-full truncate font-medium" title="Xuất xứ: ${item.origin}">
+                                        <span class="material-symbols-outlined text-[12px] text-emerald-600 flex-shrink-0">location_on</span>
+                                        <span class="truncate"><c:out value="${item.origin}"/></span>
+                                    </span>
+                                </c:if>
+                                <c:if test="${not empty item.certification}">
+                                    <span class="inline-flex items-center gap-0.5 text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded-md border border-teal-200/70 font-bold whitespace-nowrap">
+                                        <span class="material-symbols-outlined text-[11px] text-teal-600">verified</span>
+                                        <c:out value="${item.certification}"/>
+                                    </span>
+                                </c:if>
+                            </div>
+                        </c:if>
 
                         <!-- Đánh giá sao & Số lượt nhận xét -->
                         <div class="flex items-center gap-2 mb-2">

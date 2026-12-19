@@ -128,16 +128,20 @@ public class ProductManageServlet extends HttpServlet {
         if (idStr != null && !idStr.trim().isEmpty()) {
             try {
                 Long id = Long.parseLong(idStr.trim());
-                boolean success = productService.deleteProduct(id);
-                if (success) {
-                    response.sendRedirect(request.getContextPath() + "/admin/products?message=DeleteSuccess");
+                String result = productService.deleteProductWithResult(id);
+                if ("DELETED".equals(result)) {
+                    response.sendRedirect(request.getContextPath() + "/admin/products?message=DeleteHardSuccess");
+                    return;
+                }
+                if ("SOFT_DELETED".equals(result)) {
+                    response.sendRedirect(request.getContextPath() + "/admin/products?message=DeleteSoftSuccess");
                     return;
                 }
             } catch (Exception e) {
                 e.printStackTrace();
             }
         }
-        response.sendRedirect(request.getContextPath() + "/admin/products?message=Error");
+        response.sendRedirect(request.getContextPath() + "/admin/products?message=DeleteError");
     }
 
     private void handleToggleStatus(HttpServletRequest request, HttpServletResponse response) throws IOException {

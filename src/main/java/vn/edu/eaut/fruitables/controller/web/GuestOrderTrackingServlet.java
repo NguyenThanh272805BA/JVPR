@@ -42,6 +42,22 @@ public class GuestOrderTrackingServlet extends HttpServlet {
         // Gọi DB tìm kiếm
         List<OrderModel> foundOrders = orderService.findByPhoneOrOrderCode(phone.trim(), orderCode.trim());
 
+        // Lưu danh sách ID đơn khách vãng lai đã xác thực SĐT + Mã đơn vào session để cho phép gửi yêu cầu Đổi trả 1 đổi 1
+        if (foundOrders != null && !foundOrders.isEmpty()) {
+            javax.servlet.http.HttpSession session = request.getSession();
+            @SuppressWarnings("unchecked")
+            java.util.Set<Long> verifiedIds = (java.util.Set<Long>) session.getAttribute("VERIFIED_GUEST_ORDER_IDS");
+            if (verifiedIds == null) {
+                verifiedIds = new java.util.HashSet<>();
+            }
+            for (OrderModel o : foundOrders) {
+                if (o.getId() != null) {
+                    verifiedIds.add(o.getId());
+                }
+            }
+            session.setAttribute("VERIFIED_GUEST_ORDER_IDS", verifiedIds);
+        }
+
         request.setAttribute("foundOrders", foundOrders);
         request.setAttribute("searched", true);
 

@@ -16,11 +16,14 @@ public interface IOrderDAO extends GenericDAO<OrderModel> {
     List<OrderModel> findByPhoneOrOrderCode(String phone, String orderCode);
     void updateOrderStatus(Long orderId, String status);
     boolean updateStatusAndRestoreStock(Long orderId, String newStatus);
+    boolean updateStatusAndRestoreStock(Long orderId, String newStatus, String cancelReason);
     List<OrderDetailModel> findOrderDetailsByOrderId(Long orderId);
     boolean cancelOrderAndRestoreStock(Long orderId);
+    boolean cancelOrderAndRestoreStock(Long orderId, String cancelReason);
     List<OrderModel> searchAndFilterOrders(String keyword, String status, String startDate, String endDate);
     List<OrderModel> findRecentOrdersByPhone(String phone, int limit);
     boolean assignShipper(Long orderId, Long shipperId, String trackingNumber, String estimatedDeliveryTime);
+    boolean assignThirdPartyCarrier(Long orderId, String trackingNumber, String estimatedDeliveryTime);
     void updatePaymentStatus(Long orderId, String paymentStatus);
     void populateShipper(OrderModel order);
 }

@@ -469,6 +469,12 @@ public class AIChatAPIServlet extends HttpServlet {
         int stepProgress = 1;
 
         switch (rawStatus) {
+            case "CONFIRMED":
+                statusText = "Đã xác nhận đơn hàng";
+                statusDesc = "Cửa hàng đã xác nhận đơn hàng của bạn và chuẩn bị chuyển sang bộ phận đóng gói tươi sống.";
+                stepProgress = 2;
+                break;
+            case "PACKING":
             case "PROCESSING":
                 statusText = "Đang đóng gói ướp lạnh";
                 statusDesc = "Cửa hàng đang chọn lọc hoa quả tươi ngon nhất và đóng thùng xốp giữ nhiệt 4°C.";
@@ -480,9 +486,24 @@ public class AIChatAPIServlet extends HttpServlet {
                 stepProgress = 3;
                 break;
             case "DELIVERED":
-                statusText = "Giao hàng thành công";
-                statusDesc = "Đơn hàng đã được giao hoàn tất. Chúc bạn ngon miệng với hoa quả Fruitables!";
+                statusText = "Đã giao hàng";
+                statusDesc = "Đơn hàng đã được giao thành công tới địa chỉ nhận. Chúc bạn ngon miệng với hoa quả Fruitables!";
                 stepProgress = 4;
+                break;
+            case "COMPLETED":
+                statusText = "Hoàn tất đơn hàng";
+                statusDesc = "Đơn hàng đã hoàn tất thành công. Cảm ơn bạn đã tin chọn Fruitables!";
+                stepProgress = 4;
+                break;
+            case "FAILED":
+                statusText = "Giao hàng chưa thành công";
+                statusDesc = "Shipper chưa thể giao đơn thành công và đang phối hợp hẹn lịch giao lại hoặc hỗ trợ xử lý.";
+                stepProgress = 0;
+                break;
+            case "RETURNED":
+                statusText = "Đã hoàn hàng về kho";
+                statusDesc = "Đơn hàng đã được hoàn trả về kho bảo quản của Fruitables.";
+                stepProgress = 0;
                 break;
             case "CANCELLED":
                 statusText = "Đơn hàng đã hủy";

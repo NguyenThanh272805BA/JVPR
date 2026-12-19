@@ -817,6 +817,7 @@
     }
 
     // B. Cập nhật Action Buttons tương ứng
+    const ctxPath = '${pageContext.request.contextPath}';
     const rowEl = document.getElementById('order-row-' + orderId);
     const isHanoiRow = rowEl ? (rowEl.getAttribute('data-is-hanoi') === 'true') : true;
     const regionNameRow = rowEl ? (rowEl.getAttribute('data-region-name') || 'Hà Nội') : 'Hà Nội';
@@ -827,21 +828,21 @@
     
     if (status === 'CONFIRMED') {
       actionsHtml += `
-        <form action="${contextPath}/admin/orders" method="POST" class="inline" onsubmit="handleOrderStatusSubmit(event, this)">
+        <form action="\${ctxPath}/admin/orders" method="POST" class="inline" onsubmit="handleOrderStatusSubmit(event, this)">
           <input type="hidden" name="action" value="updateStatus">
-          <input type="hidden" name="orderId" value="${orderId}">
+          <input type="hidden" name="orderId" value="\${orderId}">
           <input type="hidden" name="status" value="PACKING">
           <button type="submit" class="px-2.5 py-1.5 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-sm transition-all" title="Đóng gói & Giữ nhiệt lạnh">
             <svg class="w-3.5 h-3.5"><use href="#icon-inventory"/></svg> Đóng gói
           </button>
         </form>
-        <button type="button" onclick="autoDispatchSingleRow('${orderId}', '${orderId}', \${isHanoiRow}, '\${regionNameRow}', this)"
+        <button type="button" onclick="autoDispatchSingleRow('\${orderId}', '\${orderId}', \${isHanoiRow}, '\${regionNameRow}', this)"
                 class="px-2.5 py-1.5 \${autoBtnBg} text-white rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-sm transition-all">
           <span>\${autoBtnLabel}</span>
         </button>
-        <form action="${contextPath}/admin/orders" method="POST" class="inline" onsubmit="return confirmCancelOrder(event, this);">
+        <form action="\${ctxPath}/admin/orders" method="POST" class="inline" onsubmit="return confirmCancelOrder(event, this);">
           <input type="hidden" name="action" value="updateStatus">
-          <input type="hidden" name="orderId" value="${orderId}">
+          <input type="hidden" name="orderId" value="\${orderId}">
           <input type="hidden" name="status" value="CANCELLED">
           <button type="submit" class="p-1.5 bg-red-50 text-red-600 hover:bg-red-600 hover:text-white rounded-lg transition-colors" title="Hủy đơn & hoàn kho">
             <svg class="w-3.5 h-3.5"><use href="#icon-close"/></svg>
@@ -850,13 +851,13 @@
       `;
     } else if (status === 'PACKING') {
       actionsHtml += `
-        <button type="button" onclick="autoDispatchSingleRow('${orderId}', '${orderId}', \${isHanoiRow}, '\${regionNameRow}', this)"
+        <button type="button" onclick="autoDispatchSingleRow('\${orderId}', '\${orderId}', \${isHanoiRow}, '\${regionNameRow}', this)"
                 class="px-2.5 py-1.5 \${autoBtnBg} text-white rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-sm transition-all">
           <span>\${autoBtnLabel}</span>
         </button>
-        <form action="${contextPath}/admin/orders" method="POST" class="inline" onsubmit="return confirmCancelOrder(event, this);">
+        <form action="\${ctxPath}/admin/orders" method="POST" class="inline" onsubmit="return confirmCancelOrder(event, this);">
           <input type="hidden" name="action" value="updateStatus">
-          <input type="hidden" name="orderId" value="${orderId}">
+          <input type="hidden" name="orderId" value="\${orderId}">
           <input type="hidden" name="status" value="CANCELLED">
           <button type="submit" class="p-1.5 bg-red-50 text-red-600 hover:bg-red-600 hover:text-white rounded-lg transition-colors" title="Hủy đơn & hoàn kho">
             <svg class="w-3.5 h-3.5"><use href="#icon-close"/></svg>
@@ -865,17 +866,17 @@
       `;
     } else if (status === 'SHIPPING') {
       actionsHtml += `
-        <form action="${contextPath}/admin/orders" method="POST" class="inline" onsubmit="handleOrderStatusSubmit(event, this)">
+        <form action="\${ctxPath}/admin/orders" method="POST" class="inline" onsubmit="handleOrderStatusSubmit(event, this)">
           <input type="hidden" name="action" value="updateStatus">
-          <input type="hidden" name="orderId" value="${orderId}">
+          <input type="hidden" name="orderId" value="\${orderId}">
           <input type="hidden" name="status" value="DELIVERED">
           <button type="submit" class="px-2.5 py-1.5 bg-emerald-600 text-white hover:bg-emerald-700 rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-sm transition-all" title="Xác nhận đã giao hoa quả">
             <svg class="w-3.5 h-3.5"><use href="#icon-done-all"/></svg> Đã giao
           </button>
         </form>
-        <form action="${contextPath}/admin/orders" method="POST" class="inline" onsubmit="handleOrderStatusSubmit(event, this)">
+        <form action="\${ctxPath}/admin/orders" method="POST" class="inline" onsubmit="handleOrderStatusSubmit(event, this)">
           <input type="hidden" name="action" value="updateStatus">
-          <input type="hidden" name="orderId" value="${orderId}">
+          <input type="hidden" name="orderId" value="\${orderId}">
           <input type="hidden" name="status" value="FAILED">
           <button type="submit" class="p-1.5 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white rounded-lg transition-colors" title="Giao thất bại">
             <svg class="w-3.5 h-3.5"><use href="#icon-close"/></svg>
@@ -884,9 +885,9 @@
       `;
     } else if (status === 'DELIVERED') {
       actionsHtml += `
-        <form action="${contextPath}/admin/orders" method="POST" class="inline" onsubmit="handleOrderStatusSubmit(event, this)">
+        <form action="\${ctxPath}/admin/orders" method="POST" class="inline" onsubmit="handleOrderStatusSubmit(event, this)">
           <input type="hidden" name="action" value="updateStatus">
-          <input type="hidden" name="orderId" value="${orderId}">
+          <input type="hidden" name="orderId" value="\${orderId}">
           <input type="hidden" name="status" value="COMPLETED">
           <button type="submit" class="px-2.5 py-1.5 bg-green-700 text-white hover:bg-green-800 rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-sm transition-all" title="Đơn hoàn tất thành công">
             <svg class="w-3.5 h-3.5"><use href="#icon-claim"/></svg> Hoàn tất
@@ -895,9 +896,9 @@
       `;
     } else if (status === 'FAILED') {
       actionsHtml += `
-        <form action="${contextPath}/admin/orders" method="POST" class="inline" onsubmit="handleOrderStatusSubmit(event, this)">
+        <form action="\${ctxPath}/admin/orders" method="POST" class="inline" onsubmit="handleOrderStatusSubmit(event, this)">
           <input type="hidden" name="action" value="updateStatus">
-          <input type="hidden" name="orderId" value="${orderId}">
+          <input type="hidden" name="orderId" value="\${orderId}">
           <input type="hidden" name="status" value="RETURNED">
           <button type="submit" class="p-1.5 bg-purple-50 text-purple-600 hover:bg-purple-600 hover:text-white rounded-lg transition-colors" title="Báo hoàn kho">
             <svg class="w-3.5 h-3.5"><use href="#icon-refresh"/></svg>
@@ -1231,10 +1232,11 @@
         const pQty = it.quantity || 1;
         const pSub = fmt.format(it.subTotal || 0);
         // Build image URL: if productImageUrl is an absolute URL (http/https) use it directly, otherwise prefix context path
-        const rawImg = it.productImageUrl || '';
-        const imgUrl = rawImg.startsWith('http') ? rawImg : (rawImg ? ctxPath + (rawImg.startsWith('/') ? '' : '/') + rawImg : ctxPath + '/assets/web/img/fruite-item-5.jpg');
+        const rawImg = (it.productImageUrl || '').replace(/^\/Fruitables-Web-App(?=\/)/, '');
+        const fallbackImg = ctxPath + '/assets/uploads/no-image.svg';
+        const imgUrl = rawImg.startsWith('http') ? rawImg : (rawImg ? ctxPath + (rawImg.startsWith('/') ? '' : '/') + rawImg : fallbackImg);
         tr.innerHTML = '<td class="py-3 px-4 flex items-center gap-3">' +
-            '<img src="' + imgUrl + '" alt="' + pName + '" class="w-10 h-10 object-cover rounded-lg border border-outline-variant bg-white flex-shrink-0" onerror="this.src=\'' + ctxPath + '/assets/web/img/fruite-item-5.jpg\'">' +
+            '<img src="' + imgUrl + '" alt="' + pName + '" class="w-10 h-10 object-cover rounded-lg border border-outline-variant bg-white flex-shrink-0" onerror="this.onerror=null;this.src=\'' + fallbackImg + '\'">' +
             '<div>' +
               '<div class="font-bold text-on-surface text-xs">' + pName + '</div>' +
               '<div class="text-[10px] text-on-surface-variant font-mono">Mã SP: #' + pId + '</div>' +

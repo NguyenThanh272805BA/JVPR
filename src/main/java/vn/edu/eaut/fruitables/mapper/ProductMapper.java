@@ -80,6 +80,28 @@ public class ProductMapper implements IRowMapper<ProductModel> {
                 product.setIsFreeShipping(false);
             }
 
+            // Map thông tin nguồn gốc & chứng nhận
+            try {
+                product.setOrigin(rs.getString("origin"));
+            } catch (SQLException e) {
+                product.setOrigin(null);
+            }
+            try {
+                product.setFarmName(rs.getString("farm_name"));
+            } catch (SQLException e) {
+                product.setFarmName(null);
+            }
+            try {
+                product.setCertification(rs.getString("certification"));
+            } catch (SQLException e) {
+                product.setCertification(null);
+            }
+            try {
+                product.setHarvestInfo(rs.getString("harvest_info"));
+            } catch (SQLException e) {
+                product.setHarvestInfo(null);
+            }
+
             return product;
         } catch (SQLException e) {
             e.printStackTrace();

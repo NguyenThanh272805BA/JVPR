@@ -23,8 +23,8 @@ public class CategoryManageServlet extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-        // Lấy toàn bộ danh mục từ Database đưa ra view
-        List<CategoryModel> categories = categoryService.findAll();
+        // Lấy toàn bộ danh mục (bao gồm cả danh mục đang ẩn) để Admin có thể bật/tắt lại
+        List<CategoryModel> categories = categoryService.findAllForAdmin();
         request.setAttribute("categories", categories);
 
         request.getRequestDispatcher("/WEB-INF/views/admin/category-list.jsp").forward(request, response);

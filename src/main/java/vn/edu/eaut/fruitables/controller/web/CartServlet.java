@@ -73,6 +73,8 @@ public class CartServlet extends HttpServlet {
                     if (cart.containsKey(productId)) {
                         // Đã có trong giỏ -> Kiểm tra tổng số lượng không vượt quá tồn kho thực tế
                         CartItemDTO existingItem = cart.get(productId);
+                        existingItem.setOrigin(product.getOrigin());
+                        existingItem.setCertification(product.getCertification());
                         int requestedTotal = existingItem.getQuantity() + qtyToAdd;
                         if (availableStock != null && requestedTotal > availableStock) {
                             existingItem.setQuantity(availableStock);
@@ -98,6 +100,8 @@ public class CartServlet extends HttpServlet {
                                 product.getStorageType() != null ? product.getStorageType() : "NORMAL",
                                 Boolean.TRUE.equals(product.getIsFreeShipping())
                         );
+                        newItem.setOrigin(product.getOrigin());
+                        newItem.setCertification(product.getCertification());
                         cart.put(productId, newItem);
                     }
                 }

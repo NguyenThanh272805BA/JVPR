@@ -354,7 +354,7 @@
                                         <div class="flex flex-wrap gap-1.5">
                                             <c:forEach var="item" items="${order.orderDetails}">
                                                 <span class="px-2 py-1 bg-slate-100 border border-slate-200 rounded-lg text-[11px] text-slate-700">
-                                                    <strong>${item.quantity}x</strong> ${item.productName != null ? item.productName : ('Sản phẩm #' + item.productId)}
+                                                    <strong>${item.quantity}x</strong> <c:choose><c:when test="${not empty item.productName}"><c:out value="${item.productName}"/></c:when><c:otherwise>Sản phẩm #${item.productId}</c:otherwise></c:choose>
                                                 </span>
                                             </c:forEach>
                                         </div>

@@ -48,6 +48,11 @@ public class ProductServiceImpl implements IProductService {
     public List<ProductModel> filterProducts(String keyword, Integer categoryId, String sortOption, Double minPrice, Double maxPrice) {
         return productDAO.filterProducts(keyword, categoryId, sortOption, minPrice, maxPrice);
     }
+
+    @Override
+    public List<ProductModel> filterProducts(String keyword, Integer categoryId, String sortOption, Double minPrice, Double maxPrice, String originFilter) {
+        return productDAO.filterProducts(keyword, categoryId, sortOption, minPrice, maxPrice, originFilter);
+    }
     @Override
     public ProductModel save(ProductModel product) {
         Long newId = productDAO.save(product);
@@ -79,6 +84,11 @@ public class ProductServiceImpl implements IProductService {
     @Override
     public boolean deleteProduct(Long id) {
         return productDAO.deleteProduct(id);
+    }
+
+    @Override
+    public String deleteProductWithResult(Long id) {
+        return productDAO.deleteProductWithResult(id);
     }
 
     @Override

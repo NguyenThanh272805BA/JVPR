@@ -11,7 +11,10 @@ public class OrderMapper implements IRowMapper<OrderModel> {
             OrderModel order = new OrderModel();
             order.setId(rs.getLong("id"));
             order.setOrderCode(rs.getString("order_code"));
-            order.setUserId(rs.getLong("user_id"));
+            long uId = rs.getLong("user_id");
+            if (!rs.wasNull() && uId > 0) {
+                order.setUserId(uId);
+            }
             order.setTotalAmount(rs.getDouble("total_amount"));
             order.setShippingAddress(rs.getString("shipping_address"));
             order.setPhone(rs.getString("phone"));
@@ -36,9 +39,14 @@ public class OrderMapper implements IRowMapper<OrderModel> {
             try { order.setUsedPoints(rs.getInt("used_points")); } catch (Exception ignored) {}
             try { order.setPointsDiscount(rs.getDouble("points_discount")); } catch (Exception ignored) {}
             try { order.setFailedReason(rs.getString("failed_reason")); } catch (Exception ignored) {}
+            try { order.setCancelReason(rs.getString("cancel_reason")); } catch (Exception ignored) {}
             try { order.setFailedNotes(rs.getString("failed_notes")); } catch (Exception ignored) {}
             try { order.setFailedAt(rs.getTimestamp("failed_at")); } catch (Exception ignored) {}
             try { order.setDeliveryAttempts(rs.getInt("delivery_attempts")); } catch (Exception ignored) {}
+            try { order.setCodCollectionMethod(rs.getString("cod_collection_method")); } catch (Exception ignored) {}
+            try { order.setCodSettlementStatus(rs.getString("cod_settlement_status")); } catch (Exception ignored) {}
+            try { order.setCodSettlementNote(rs.getString("cod_settlement_note")); } catch (Exception ignored) {}
+            try { order.setCodSettledAt(rs.getTimestamp("cod_settled_at")); } catch (Exception ignored) {}
             return order;
         } catch (SQLException e) {
             e.printStackTrace();

@@ -60,6 +60,7 @@ public class CalculateShippingAPIServlet extends HttpServlet {
         String district = request.getParameter("district");
         String ward = request.getParameter("ward");
         String street = request.getParameter("street");
+        String fullAddress = request.getParameter("fullAddress");
         Double lat = null;
         Double lng = null;
 
@@ -72,15 +73,17 @@ public class CalculateShippingAPIServlet extends HttpServlet {
                     province = savedAddr.getProvince();
                     district = savedAddr.getDistrict();
                     ward = savedAddr.getWard();
-                    street = savedAddr.getStreetAddress();
+                    street = (savedAddr.getStreetAddress() != null && !savedAddr.getStreetAddress().trim().isEmpty())
+                            ? savedAddr.getStreetAddress() : savedAddr.getFullAddress();
+                    fullAddress = savedAddr.getFullAddress();
                     lat = savedAddr.getLatitude();
                     lng = savedAddr.getLongitude();
                 }
             } catch (Exception ignored) {}
         }
 
-        // Nếu cả địa chỉ lẫn quận huyện đều chưa có, mặc định tính khoảng cách nội thành gần (3km)
-        double distanceKm = DistanceAndShippingUtil.estimateDistance(province, district, ward, street, lat, lng);
+        String streetOrFull = (street != null && !street.trim().isEmpty()) ? street : fullAddress;
+        boolean hasAddress = DistanceAndShippingUtil.hasValidLocationInput(province, district, ward, streetOrFull, lat, lng);
 
         // Phân tích giỏ hàng
         int totalWeightGram = 0;
@@ -105,6 +108,30 @@ public class CalculateShippingAPIServlet extends HttpServlet {
             }
         }
 
+        if (!hasAddress) {
+            session.setAttribute("SHIPPING_DISTANCE_KM", 0.0);
+            session.setAttribute("SHIPPING_RAW_FEE", 0.0);
+            session.setAttribute("SHIPPING_DISCOUNT", 0.0);
+            session.setAttribute("SHIPPING_FINAL_FEE", 0.0);
+
+            json.addProperty("success", true);
+            json.addProperty("hasAddress", false);
+            json.addProperty("distanceKm", 0.0);
+            json.addProperty("baseShippingFee", 0.0);
+            json.addProperty("weightSurcharge", 0.0);
+            json.addProperty("storageSurcharge", 0.0);
+            json.addProperty("rawShippingFee", 0.0);
+            json.addProperty("shippingDiscount", 0.0);
+            json.addProperty("finalShippingFee", 0.0);
+            json.addProperty("totalWeightGram", Math.max(500, totalWeightGram));
+            json.addProperty("isFreeShipping", false);
+            json.addProperty("note", "Vui lòng chọn Tỉnh/Thành, Quận/Huyện và nhập địa chỉ giao hàng để tính khoảng cách & cước vận chuyển.");
+            out.print(gson.toJson(json));
+            return;
+        }
+
+        double distanceKm = DistanceAndShippingUtil.estimateDistance(province, district, ward, streetOrFull, lat, lng);
+
         // Kiểm tra Voucher trong Session
         String appliedCouponType = (String) session.getAttribute("APPLIED_COUPON_TYPE");
         Double discountAmount = (Double) session.getAttribute("DISCOUNT_AMOUNT");
@@ -121,13 +148,14 @@ public class CalculateShippingAPIServlet extends HttpServlet {
                 couponDiscountVal
         );
 
-        // Lưu vào Session để khi CheckoutServlet submit form có thể đọc
+        // Lưu vào Session để khi CheckoutServlet submit form có thể tham chiếu
         session.setAttribute("SHIPPING_DISTANCE_KM", result.distanceKm);
         session.setAttribute("SHIPPING_RAW_FEE", result.rawShippingFee);
         session.setAttribute("SHIPPING_DISCOUNT", result.shippingDiscount);
         session.setAttribute("SHIPPING_FINAL_FEE", result.finalShippingFee);
 
         json.addProperty("success", true);
+        json.addProperty("hasAddress", true);
         json.addProperty("distanceKm", result.distanceKm);
         json.addProperty("baseShippingFee", result.baseShippingFee);
         json.addProperty("weightSurcharge", result.weightSurcharge);

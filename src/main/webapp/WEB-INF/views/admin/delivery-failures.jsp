@@ -20,9 +20,12 @@
     </style>
 </head>
 <body class="bg-background text-on-surface font-body-md text-body-md flex h-screen overflow-hidden">
+<c:set var="actionEndpoint" value="${pageContext.request.contextPath}${not empty baseActionPath ? baseActionPath : '/admin/delivery-failures'}" />
 
-<!-- SIDEBAR CHUẨN ĐỒNG BỘ -->
-<jsp:include page="/WEB-INF/views/components/admin-sidebar.jsp" />
+<!-- SIDEBAR CHUẨN ĐỒNG BỘ (chỉ hiển thị cho Admin / Sale) -->
+<c:if test="${not isShipperView}">
+    <jsp:include page="/WEB-INF/views/components/admin-sidebar.jsp" />
+</c:if>
 
 <!-- Main Content Wrapper -->
 <div class="flex-1 flex flex-col h-full overflow-hidden">
@@ -30,9 +33,15 @@
     <!-- Header -->
     <header class="h-20 bg-surface-container-lowest border-b border-surface-variant flex items-center justify-between px-6 flex-shrink-0 z-10 shadow-[0px_4px_20px_rgba(0,0,0,0.02)]">
         <div class="flex items-center gap-3">
+            <c:if test="${isShipperView}">
+                <a href="${pageContext.request.contextPath}/shipper/portal"
+                   class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-primary hover:text-white text-slate-700 text-xs font-bold flex items-center gap-1 transition-colors">
+                    <span class="material-symbols-outlined text-base">arrow_back</span> Cổng Shipper
+                </a>
+            </c:if>
             <span class="material-symbols-outlined text-primary text-3xl">local_shipping</span>
             <div>
-                <h1 class="font-bold text-lg text-slate-800 leading-tight">Quản lý Giao hàng & Hiệu suất Shipper</h1>
+                <h1 class="font-bold text-lg text-slate-800 leading-tight">${isShipperView ? 'Đơn Giao Thất Bại & Công Nợ COD Của Tôi' : 'Quản lý Giao hàng & Hiệu suất Shipper'}</h1>
                 <p class="text-xs text-slate-500">Giám sát tiến độ vận chuyển, đơn hàng thất bại, tỷ lệ hoàn và điều phối giao lại hoa quả tươi</p>
             </div>
         </div>
@@ -164,7 +173,7 @@
 
         <!-- BỘ LỌC VÀ TÌM KIẾM ĐƠN THẤT BẠI -->
         <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
-            <form id="filterForm" action="${pageContext.request.contextPath}/admin/delivery-failures" method="GET" class="space-y-4">
+            <form id="filterForm" action="${actionEndpoint}" method="GET" class="space-y-4">
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-end">
                     <!-- Từ khóa -->
                     <div class="lg:col-span-3">
@@ -238,9 +247,189 @@
                     <button type="button" onclick="setQuickDate('today')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-primary/10 hover:text-primary text-slate-600 font-medium text-[11px] transition-colors">Hôm nay</button>
                     <button type="button" onclick="setQuickDate('7days')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-primary/10 hover:text-primary text-slate-600 font-medium text-[11px] transition-colors">7 ngày qua</button>
                     <button type="button" onclick="setQuickDate('thisMonth')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-primary/10 hover:text-primary text-slate-600 font-medium text-[11px] transition-colors">Tháng này</button>
-                    <a href="${pageContext.request.contextPath}/admin/delivery-failures" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 font-medium text-[11px] transition-colors ml-auto">Đặt lại bộ lọc</a>
+                    <a href="${actionEndpoint}" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 font-medium text-[11px] transition-colors ml-auto">Đặt lại bộ lọc</a>
                 </div>
             </form>
+        </div>
+
+        <!-- ĐỐI SOÁT & QUYẾT TOÁN TIỀN COD SHIPPER -->
+        <div class="bg-white rounded-2xl shadow-sm overflow-hidden border border-slate-200 mb-8">
+            <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-3 bg-gradient-to-r from-emerald-50 to-white">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fas fa-hand-holding-usd text-emerald-600"></i>
+                        Đối soát &amp; Quyết toán Tiền COD Shipper
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Phân tách tiền mặt Shipper đang giữ, tiền khách chuyển khoản qua Shipper và tiền chuyển thẳng QR của Shop.
+                    </p>
+                </div>
+                <span class="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold">
+                    ${not empty shipperCodSummaries ? shipperCodSummaries.size() : 0} Shipper có đơn COD
+                </span>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs uppercase tracking-wider font-bold">
+                            <th class="px-6 py-3">Shipper</th>
+                            <th class="px-6 py-3 text-center">Số đơn COD</th>
+                            <th class="px-6 py-3 text-right">Tiền mặt giữ</th>
+                            <th class="px-6 py-3 text-right">CK cầm hộ</th>
+                            <th class="px-6 py-3 text-right">Chờ Admin duyệt</th>
+                            <th class="px-6 py-3 text-right">Đã quyết toán</th>
+                            <th class="px-6 py-3 text-center">Hành động</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-sm">
+                        <c:choose>
+                            <c:when test="${empty shipperCodSummaries}">
+                                <tr>
+                                    <td colspan="7" class="px-6 py-8 text-center text-slate-400">
+                                        Chưa có dữ liệu đơn COD đã giao từ Shipper.
+                                    </td>
+                                </tr>
+                            </c:when>
+                            <c:otherwise>
+                                <c:forEach var="row" items="${shipperCodSummaries}">
+                                    <tr class="hover:bg-slate-50 transition">
+                                        <td class="px-6 py-4">
+                                            <p class="font-bold text-slate-800">${row.fullName}</p>
+                                            <p class="text-xs text-slate-500">${row.phone}
+                                                <c:if test="${not empty row.vehiclePlate}"> · ${row.vehiclePlate}</c:if>
+                                            </p>
+                                        </td>
+                                        <td class="px-6 py-4 text-center font-semibold text-slate-700">${row.deliveredCodCount}</td>
+                                        <td class="px-6 py-4 text-right font-semibold text-amber-600">
+                                            <fmt:formatNumber value="${row.heldCash}" type="number" maxFractionDigits="0"/>đ
+                                        </td>
+                                        <td class="px-6 py-4 text-right font-semibold text-sky-600">
+                                            <fmt:formatNumber value="${row.heldTransfer}" type="number" maxFractionDigits="0"/>đ
+                                        </td>
+                                        <td class="px-6 py-4 text-right font-semibold text-purple-600">
+                                            <fmt:formatNumber value="${row.pendingConfirmAmount}" type="number" maxFractionDigits="0"/>đ
+                                            <c:if test="${row.pendingConfirmCount > 0}">
+                                                <span class="block text-[11px] font-normal text-purple-500">(${row.pendingConfirmCount} đơn báo nộp)</span>
+                                            </c:if>
+                                        </td>
+                                        <td class="px-6 py-4 text-right font-semibold text-emerald-600">
+                                            <fmt:formatNumber value="${row.settledAmount}" type="number" maxFractionDigits="0"/>đ
+                                        </td>
+                                        <td class="px-6 py-4 text-center">
+                                            <c:choose>
+                                                <c:when test="${row.outstandingTotal > 0 && not isShipperView}">
+                                                    <button type="button"
+                                                            onclick="confirmCodSettlement(${row.shipperId}, null, '${row.fullName}', ${row.outstandingTotal})"
+                                                            class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition inline-flex items-center gap-1.5">
+                                                        <i class="fas fa-check-double"></i> Xác nhận đã thu đủ
+                                                    </button>
+                                                </c:when>
+                                                <c:when test="${row.outstandingTotal > 0 && isShipperView}">
+                                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 text-amber-700 rounded-full text-xs font-semibold">
+                                                        Chờ Admin duyệt
+                                                    </span>
+                                                </c:when>
+                                                <c:otherwise>
+                                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-full text-xs font-semibold">
+                                                        <i class="fas fa-check-circle"></i> Sạch công nợ
+                                                    </span>
+                                                </c:otherwise>
+                                            </c:choose>
+                                        </td>
+                                    </tr>
+                                </c:forEach>
+                            </c:otherwise>
+                        </c:choose>
+                    </tbody>
+                </table>
+            </div>
+
+            <c:if test="${not empty codSettlementOrders}">
+                <div class="border-t border-slate-200 px-6 py-3 bg-slate-50 flex justify-between items-center">
+                    <h3 class="text-sm font-bold text-slate-700">Chi tiết đối soát theo đơn COD</h3>
+                    <span class="text-xs text-slate-500">Hiển thị ${codSettlementOrders.size()} đơn gần nhất</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50/70 border-b border-slate-200 text-slate-500 text-[11px] uppercase tracking-wider font-bold">
+                                <th class="px-6 py-2.5">Mã đơn</th>
+                                <th class="px-6 py-2.5">Khách hàng</th>
+                                <th class="px-6 py-2.5">Shipper</th>
+                                <th class="px-6 py-2.5 text-right">Số tiền COD</th>
+                                <th class="px-6 py-2.5 text-center">Hình thức thu</th>
+                                <th class="px-6 py-2.5 text-center">Trạng thái đối soát</th>
+                                <th class="px-6 py-2.5">Ghi chú / Mã GD</th>
+                                <th class="px-6 py-2.5 text-center">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 text-xs">
+                            <c:forEach var="codOrder" items="${codSettlementOrders}">
+                                <tr class="hover:bg-slate-50 transition">
+                                    <td class="px-6 py-3 font-bold text-slate-800">#${codOrder.orderCode}</td>
+                                    <td class="px-6 py-3">
+                                        <div class="font-medium text-slate-700">${codOrder.recipientName}</div>
+                                        <div class="text-slate-400">${codOrder.phone}</div>
+                                    </td>
+                                    <td class="px-6 py-3 text-slate-700 font-medium">
+                                        ${codOrder.shipper != null ? codOrder.shipper.fullName : 'N/A'}
+                                    </td>
+                                    <td class="px-6 py-3 text-right font-bold text-slate-800">
+                                        <fmt:formatNumber value="${codOrder.totalAmount}" type="number" maxFractionDigits="0"/>đ
+                                    </td>
+                                    <td class="px-6 py-3 text-center">
+                                        <c:choose>
+                                            <c:when test="${codOrder.codCollectionMethod == 'BANK_TRANSFER'}">
+                                                <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 font-semibold">CK QUA SHIPPER</span>
+                                            </c:when>
+                                            <c:when test="${codOrder.codCollectionMethod == 'SHOP_QR'}">
+                                                <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">CK THẲNG SHOP</span>
+                                            </c:when>
+                                            <c:otherwise>
+                                                <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold">THU TIỀN MẶT</span>
+                                            </c:otherwise>
+                                        </c:choose>
+                                    </td>
+                                    <td class="px-6 py-3 text-center">
+                                        <c:choose>
+                                            <c:when test="${codOrder.codSettlementStatus == 'SETTLED'}">
+                                                <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">Đã quyết toán</span>
+                                            </c:when>
+                                            <c:when test="${codOrder.codSettlementStatus == 'PENDING_CONFIRM'}">
+                                                <span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 font-semibold">Chờ Admin duyệt</span>
+                                            </c:when>
+                                            <c:otherwise>
+                                                <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-semibold">Đang giữ tiền</span>
+                                            </c:otherwise>
+                                        </c:choose>
+                                    </td>
+                                    <td class="px-6 py-3 text-slate-500 max-w-xs truncate" title="${codOrder.codSettlementNote}">
+                                        ${not empty codOrder.codSettlementNote ? codOrder.codSettlementNote : '—'}
+                                    </td>
+                                    <td class="px-6 py-3 text-center">
+                                        <c:choose>
+                                            <c:when test="${codOrder.codSettlementStatus != 'SETTLED' && not isShipperView}">
+                                                <button type="button"
+                                                        onclick="confirmCodSettlement(null, ${codOrder.id}, 'đơn #${codOrder.orderCode}', ${codOrder.totalAmount})"
+                                                        class="px-2.5 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded-md font-semibold transition">
+                                                    Duyệt thu
+                                                </button>
+                                            </c:when>
+                                            <c:when test="${codOrder.codSettlementStatus != 'SETTLED' && isShipperView}">
+                                                <span class="text-amber-600 font-semibold">Chờ duyệt</span>
+                                            </c:when>
+                                            <c:otherwise>
+                                                <span class="text-emerald-600 font-semibold"><i class="fas fa-check"></i> Xong</span>
+                                            </c:otherwise>
+                                        </c:choose>
+                                    </td>
+                                </tr>
+                            </c:forEach>
+                        </tbody>
+                    </table>
+                </div>
+            </c:if>
         </div>
 
         <!-- BẢNG CHI TIẾT DANH SÁCH ĐƠN HÀNG GIAO THẤT BẠI -->
@@ -706,7 +895,7 @@
         const form = document.getElementById('retryForm');
         const formData = new URLSearchParams(new FormData(form));
 
-        fetch('${pageContext.request.contextPath}/admin/delivery-failures', {
+        fetch('${actionEndpoint}', {
             method: 'POST',
             body: formData,
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
@@ -730,7 +919,7 @@
         params.append('orderId', orderId);
         params.append('notes', 'Hoàn kho bảo quản theo yêu cầu điều phối');
 
-        fetch('${pageContext.request.contextPath}/admin/delivery-failures', {
+        fetch('${actionEndpoint}', {
             method: 'POST',
             body: params,
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
@@ -749,7 +938,7 @@
         params.append('action', 'markDelivered');
         params.append('orderId', orderId);
 
-        fetch('${pageContext.request.contextPath}/admin/delivery-failures', {
+        fetch('${actionEndpoint}', {
             method: 'POST',
             body: params,
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
@@ -779,7 +968,7 @@
         const form = document.getElementById('editReasonForm');
         const formData = new URLSearchParams(new FormData(form));
 
-        fetch('${pageContext.request.contextPath}/admin/delivery-failures', {
+        fetch('${actionEndpoint}', {
             method: 'POST',
             body: formData,
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
@@ -790,6 +979,49 @@
                 if (data.success) window.location.reload();
             })
             .catch(err => alert('Lỗi: ' + err));
+    }
+
+    function confirmCodSettlement(shipperId, orderId, label, amount) {
+        const formatted = new Intl.NumberFormat('vi-VN').format(amount || 0);
+        const note = prompt('Xác nhận đã nhận đủ ' + formatted + 'đ từ ' + label + '?\nNhập ghi chú đối soát (tùy chọn):', 'Admin đã kiểm tra và nhận đủ tiền');
+        if (note === null) {
+            return;
+        }
+
+        const formData = new URLSearchParams();
+        formData.append('action', 'confirmCodSettlement');
+        if (shipperId !== null && shipperId !== undefined) {
+            formData.append('shipperId', shipperId);
+        }
+        if (orderId !== null && orderId !== undefined) {
+            formData.append('orderId', orderId);
+        }
+        if (note && note.trim()) {
+            formData.append('adminNote', note.trim());
+        }
+
+        fetch('${actionEndpoint}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            },
+            body: formData.toString()
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                alert(data.message || 'Đã xác nhận quyết toán COD thành công!');
+                window.location.reload();
+            } else {
+                alert(data.message || 'Không thể xác nhận quyết toán.');
+            }
+        })
+        .catch(err => {
+            console.error('COD settlement error:', err);
+            alert('Lỗi kết nối máy chủ khi xác nhận quyết toán.');
+        });
     }
 
     document.addEventListener('DOMContentLoaded', function() {

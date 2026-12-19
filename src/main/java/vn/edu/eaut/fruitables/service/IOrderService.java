@@ -14,7 +14,9 @@ public interface IOrderService {
     OrderModel findByOrderCode(String orderCode);
     List<OrderModel> findByPhoneOrOrderCode(String phone, String orderCode);
     void updateOrderStatus(Long orderId, String status);
+    void updateOrderStatus(Long orderId, String status, String cancelReason);
     void updatePaymentStatus(Long orderId, String paymentStatus);
     boolean cancelOrderAndRestoreStock(Long orderId);
+    boolean cancelOrderAndRestoreStock(Long orderId, String cancelReason);
     List<OrderModel> searchAndFilterOrders(String keyword, String status, String startDate, String endDate);
 }

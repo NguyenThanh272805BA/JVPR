@@ -137,7 +137,8 @@
   let selectedUserObj = null;
   let conversations = [];
   let pollInterval = null;
-  let lastMessageLength = 0;
+  let lastMessageLength = -1;
+  let initialDeepLinkUserId = new URLSearchParams(window.location.search).get('userId');
 
   const convListEl = document.getElementById('conversation-list');
   const noChatEl = document.getElementById('no-chat-selected');
@@ -170,6 +171,13 @@
         conversations = data.conversations || [];
         document.getElementById('active-conv-count').innerText = conversations.length;
         renderConversationList();
+        if (initialDeepLinkUserId && !selectedUserId) {
+          const targetId = parseInt(initialDeepLinkUserId, 10);
+          initialDeepLinkUserId = null;
+          if (!isNaN(targetId) && targetId > 0) {
+            selectConversation(targetId);
+          }
+        }
       })
       .catch(console.error);
   }
@@ -222,6 +230,7 @@
 
   function selectConversation(userId) {
     selectedUserId = userId;
+    lastMessageLength = -1; // Luôn buộc render lại tin nhắn khi chuyển sang khách hàng khác
     selectedUserObj = conversations.find(c => c.userId === userId) || {};
 
     noChatEl.classList.add('hidden');

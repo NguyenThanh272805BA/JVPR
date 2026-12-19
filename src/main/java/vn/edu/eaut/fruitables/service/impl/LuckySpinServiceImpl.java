@@ -147,13 +147,13 @@ public class LuckySpinServiceImpl implements ILuckySpinService {
         }
 
         // 5. Tính góc quay mục tiêu (Target Degree)
-        // Bánh xe chia đều N phần, kim chỉ ở đỉnh (top: 270 độ hoặc 90 độ tùy canvas)
+        // Bánh xe vẽ từ góc 0° (hướng 3 giờ) theo chiều kim đồng hồ; kim chỉ đặt ở đỉnh 12 giờ (270°)
         int n = activePrizes.size();
         double sliceArc = 360.0 / n;
-        // Tâm của góc phần trúng: (prizeIndex + 0.5) * sliceArc
-        // Để dừng tại kim chỉ ở vị trí đỉnh 270° (hoặc 0° căn chỉnh chuẩn):
+        double sliceCenterDeg = prizeIndex * sliceArc + sliceArc / 2.0;
+        double desiredRemainder = ((270.0 - sliceCenterDeg) % 360.0 + 360.0) % 360.0;
         double baseSpins = 5.0 * 360.0; // Quay tối thiểu 5 vòng
-        double targetDegree = baseSpins + (360.0 - (prizeIndex * sliceArc + sliceArc / 2.0));
+        double targetDegree = baseSpins + desiredRemainder;
 
         // 6. Xử lý phần thưởng nhận được
         String rewardCode = null;
@@ -187,7 +187,8 @@ public class LuckySpinServiceImpl implements ILuckySpinService {
             hist.setPrizeType(wonPrize.getPrizeType());
             hist.setRewardCode(null);
             hist.setDiscountValue(0.0);
-            hist.setIsUsed(false);
+            hist.setIsUsed(true);
+            hist.setUsedAt(now);
             hist.setExpiredAt(expiredAt);
             luckySpinDAO.saveHistory(hist);
 

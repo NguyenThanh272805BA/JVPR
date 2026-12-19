@@ -43,11 +43,16 @@ public class CouponEditServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         try {
+            int couponId = Integer.parseInt(request.getParameter("id"));
+            String normalizedCode = request.getParameter("code").toUpperCase().trim();
+            String discountType = request.getParameter("discountType");
+            double discountValue = Double.parseDouble(request.getParameter("discountValue"));
+
             CouponModel coupon = new CouponModel();
-            coupon.setId(Integer.parseInt(request.getParameter("id")));
-            coupon.setCode(request.getParameter("code").toUpperCase().trim());
-            coupon.setDiscountType(request.getParameter("discountType"));
-            coupon.setDiscountValue(Double.parseDouble(request.getParameter("discountValue")));
+            coupon.setId(couponId);
+            coupon.setCode(normalizedCode);
+            coupon.setDiscountType(discountType);
+            coupon.setDiscountValue(discountValue);
             coupon.setMinOrderValue(Double.parseDouble(request.getParameter("minOrderValue")));
 
             // Thêm trường đối tượng áp dụng
@@ -67,8 +72,21 @@ public class CouponEditServlet extends HttpServlet {
             if (startDateStr.length() == 16) startDateStr += ":00";
             if (endDateStr.length() == 16) endDateStr += ":00";
 
-            coupon.setStartDate(Timestamp.valueOf(startDateStr));
-            coupon.setEndDate(Timestamp.valueOf(endDateStr));
+            Timestamp startTs = Timestamp.valueOf(startDateStr);
+            Timestamp endTs = Timestamp.valueOf(endDateStr);
+            if (normalizedCode.isEmpty() || !endTs.after(startTs) || discountValue <= 0
+                    || ("PERCENT".equalsIgnoreCase(discountType) && discountValue > 100)) {
+                response.sendRedirect(request.getContextPath() + "/admin/coupons?message=InvalidData");
+                return;
+            }
+            CouponModel existingByCode = couponService.findByCode(normalizedCode);
+            if (existingByCode != null && !existingByCode.getId().equals(couponId)) {
+                response.sendRedirect(request.getContextPath() + "/admin/coupons?message=DuplicateCode");
+                return;
+            }
+
+            coupon.setStartDate(startTs);
+            coupon.setEndDate(endTs);
 
             coupon.setUsageLimit(Integer.parseInt(request.getParameter("usageLimit")));
             coupon.setStatus(request.getParameter("status") != null);

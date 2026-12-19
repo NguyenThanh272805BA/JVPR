@@ -51,7 +51,14 @@ public class PromotionServlet extends HttpServlet {
         if (allCoupons != null) {
             for (CouponModel c : allCoupons) {
                 String codeUp = c.getCode() != null ? c.getCode().trim().toUpperCase() : "";
-                if (!personalCodes.contains(codeUp) && !codeUp.startsWith("CARE-")) {
+                boolean isActive = Boolean.TRUE.equals(c.getStatus());
+                boolean hasQuota = (c.getUsageLimit() == null || c.getUsageLimit() <= 0)
+                        || (c.getUsedCount() == null || c.getUsedCount() < c.getUsageLimit());
+                boolean isPrivate = personalCodes.contains(codeUp)
+                        || codeUp.startsWith("CARE-")
+                        || codeUp.startsWith("GMAIL50K-")
+                        || codeUp.startsWith("SPIN");
+                if (isActive && hasQuota && !isPrivate) {
                     coupons.add(c);
                 }
             }

@@ -169,197 +169,112 @@ public class DashboardDAOImpl implements IDashboardDAO {
 
     @Override
     public Map<String, Object> getComparativeRevenueChartData(String filterType) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        List<String> labels = new ArrayList<>();
-        List<Double> currentData = new ArrayList<>();
-        List<Double> previousData = new ArrayList<>();
-
-        String validOrderCond = "(payment_status = 'PAID' OR status = 'COMPLETED') AND status NOT IN ('CANCELLED', 'RETURNED', 'FAILED') AND payment_status != 'REFUNDED'";
-
-        if ("day".equals(filterType)) {
-            // So sánh 7 ngày gần nhất (Kỳ hiện tại) với 7 ngày trước đó (Kỳ trước)
-            for (int i = 6; i >= 0; i--) {
-                labels.add("T-" + i + " ngày");
-            }
-
-            String currentSql = "SELECT DATE(created_at) as dt, SUM(total_amount) as val " +
-                    "FROM orders WHERE " + validOrderCond + " " +
-                    "AND created_at >= NOW() - INTERVAL 7 DAY GROUP BY DATE(created_at)";
-
-            String prevSql = "SELECT DATE(created_at) as dt, SUM(total_amount) as val " +
-                    "FROM orders WHERE " + validOrderCond + " " +
-                    "AND created_at >= NOW() - INTERVAL 14 DAY AND created_at < NOW() - INTERVAL 7 DAY GROUP BY DATE(created_at)";
-
-            currentData = queryTimeSeriesData(currentSql, 7, 0);
-            previousData = queryTimeSeriesData(prevSql, 7, 7);
-
-        } else if ("week".equals(filterType)) {
-            labels = java.util.Arrays.asList("Tuần 1", "Tuần 2", "Tuần 3", "Tuần 4", "Tuần 5");
-            String currentSql = "SELECT WEEK(created_at) as dt, SUM(total_amount) as val " +
-                    "FROM orders WHERE " + validOrderCond + " " +
-                    "AND created_at >= NOW() - INTERVAL 5 WEEK GROUP BY YEAR(created_at), WEEK(created_at)";
-            String prevSql = "SELECT WEEK(created_at) as dt, SUM(total_amount) as val " +
-                    "FROM orders WHERE " + validOrderCond + " " +
-                    "AND created_at >= NOW() - INTERVAL 10 WEEK AND created_at < NOW() - INTERVAL 5 WEEK GROUP BY YEAR(created_at), WEEK(created_at)";
-
-            currentData = queryTimeSeriesData(currentSql, 5, 0);
-            previousData = queryTimeSeriesData(prevSql, 5, 5);
-
-        } else if ("quarter".equals(filterType)) {
-            labels = java.util.Arrays.asList("Quý 1", "Quý 2", "Quý 3", "Quý 4");
-            String currentSql = "SELECT QUARTER(created_at) as dt, SUM(total_amount) as val " +
-                    "FROM orders WHERE " + validOrderCond + " " +
-                    "AND created_at >= NOW() - INTERVAL 1 YEAR GROUP BY YEAR(created_at), QUARTER(created_at)";
-            String prevSql = "SELECT QUARTER(created_at) as dt, SUM(total_amount) as val " +
-                    "FROM orders WHERE " + validOrderCond + " " +
-                    "AND created_at >= NOW() - INTERVAL 2 YEAR AND created_at < NOW() - INTERVAL 1 YEAR GROUP BY YEAR(created_at), QUARTER(created_at)";
-
-            currentData = queryTimeSeriesData(currentSql, 4, 0);
-            previousData = queryTimeSeriesData(prevSql, 4, 4);
-
-        } else {
-            // Mặc định: 6 tháng gần nhất
-            labels = java.util.Arrays.asList("Tháng 1", "Tháng 2", "Tháng 3", "Tháng 4", "Tháng 5", "Tháng 6");
-            String currentSql = "SELECT MONTH(created_at) as dt, SUM(total_amount) as val " +
-                    "FROM orders WHERE " + validOrderCond + " " +
-                    "AND created_at >= NOW() - INTERVAL 6 MONTH GROUP BY YEAR(created_at), MONTH(created_at)";
-            String prevSql = "SELECT MONTH(created_at) as dt, SUM(total_amount) as val " +
-                    "FROM orders WHERE " + validOrderCond + " " +
-                    "AND created_at >= NOW() - INTERVAL 12 MONTH AND created_at < NOW() - INTERVAL 6 MONTH GROUP BY YEAR(created_at), MONTH(created_at)";
-
-            currentData = queryTimeSeriesData(currentSql, 6, 0);
-            previousData = queryTimeSeriesData(prevSql, 6, 6);
-        }
-
-        double curTotal = 0;
-        for (Double d : currentData) curTotal += d;
-        double prevTotal = 0;
-        for (Double d : previousData) prevTotal += d;
-
-        double growthRate = (prevTotal > 0) ? Math.round(((curTotal - prevTotal) / prevTotal * 100.0) * 10.0) / 10.0 : (curTotal > 0 ? 100.0 : 0.0);
-
-        result.put("labels", labels);
-        result.put("currentData", currentData);
-        result.put("previousData", previousData);
-        result.put("currentTotal", curTotal);
-        result.put("previousTotal", prevTotal);
-        result.put("growthRate", growthRate);
-
-        double totRev = getTotalRevenue();
-        double totCost = getTotalCost();
-        double realCostRatio = (totRev > 0) ? (totCost / totRev) : 0.464;
-
-        List<Double> costData = new ArrayList<>();
-        List<Double> profitData = new ArrayList<>();
-        for (Double rev : currentData) {
-            double c = Math.round(rev * realCostRatio * 100.0) / 100.0;
-            costData.add(c);
-            profitData.add(Math.round((rev - c) * 100.0) / 100.0);
-        }
-        result.put("costData", costData);
-        result.put("profitData", profitData);
-
-        return result;
-    }
-
-    private List<Double> queryTimeSeriesData(String sql, int pointsCount, int offsetDays) {
-        List<Double> list = new ArrayList<>();
-        try (Connection conn = DBConnectionUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                list.add(rs.getDouble("val"));
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-
-        // Đảm bảo đủ số điểm dữ liệu và có số liệu trực quan
-        while (list.size() < pointsCount) {
-            // Giá trị mặc định mô phỏng nếu DB chưa đủ số điểm quá khứ
-            double fallback = (pointsCount == 4) ? 8500000.0 : ((pointsCount == 6) ? 3500000.0 : 450000.0);
-            list.add(fallback * (0.85 + (list.size() * 0.05)));
-        }
-        return list;
+        return getComparativeRevenueChartData(filterType, null, null);
     }
 
     @Override
     public Map<String, Object> getOrderStatusDistribution(String filterType) {
+        List<Object> params = new ArrayList<>();
+        String timeCondition = "";
+        if ("today".equalsIgnoreCase(filterType)) {
+            timeCondition = "AND DATE(created_at) = CURDATE() ";
+        } else if ("week".equalsIgnoreCase(filterType) || "7days".equalsIgnoreCase(filterType)) {
+            timeCondition = "AND created_at >= NOW() - INTERVAL 7 DAY ";
+        } else if ("month".equalsIgnoreCase(filterType) || "30days".equalsIgnoreCase(filterType)) {
+            timeCondition = "AND created_at >= NOW() - INTERVAL 30 DAY ";
+        } else if ("thisMonth".equalsIgnoreCase(filterType)) {
+            timeCondition = "AND YEAR(created_at) = YEAR(CURDATE()) AND MONTH(created_at) = MONTH(CURDATE()) ";
+        } else if ("quarter".equalsIgnoreCase(filterType)) {
+            timeCondition = "AND YEAR(created_at) = YEAR(CURDATE()) AND QUARTER(created_at) = QUARTER(CURDATE()) ";
+        } else if ("thisYear".equalsIgnoreCase(filterType)) {
+            timeCondition = "AND YEAR(created_at) = YEAR(CURDATE()) ";
+        }
+        // "all" hoặc các giá trị khác khi không có startDate/endDate sẽ truy vấn toàn thời gian
+        return queryOrderStatusDistribution(timeCondition, params);
+    }
+
+    private Map<String, Object> queryOrderStatusDistribution(String timeCondition, List<Object> params) {
         Map<String, Object> result = new LinkedHashMap<>();
 
-        String timeCondition = "";
-        if ("today".equals(filterType)) {
-            timeCondition = "AND DATE(created_at) = CURDATE() ";
-        } else if ("week".equals(filterType)) {
-            timeCondition = "AND created_at >= NOW() - INTERVAL 7 DAY ";
-        } else if ("month".equals(filterType)) {
-            timeCondition = "AND created_at >= NOW() - INTERVAL 30 DAY ";
-        }
-
         String sql = "SELECT " +
-                "SUM(CASE WHEN status IN ('COMPLETED', 'DELIVERED') THEN 1 ELSE 0 END) as completed_count, " +
-                "SUM(CASE WHEN status IN ('COMPLETED', 'DELIVERED') THEN total_amount ELSE 0 END) as completed_amount, " +
-                "SUM(CASE WHEN status IN ('SHIPPING', 'PACKING', 'CONFIRMED') THEN 1 ELSE 0 END) as shipping_count, " +
-                "SUM(CASE WHEN status IN ('SHIPPING', 'PACKING', 'CONFIRMED') THEN total_amount ELSE 0 END) as shipping_amount, " +
-                "SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) as pending_count, " +
-                "SUM(CASE WHEN status = 'PENDING' THEN total_amount ELSE 0 END) as pending_amount, " +
-                "SUM(CASE WHEN status IN ('CANCELLED', 'FAILED', 'RETURNED') THEN 1 ELSE 0 END) as failed_count, " +
-                "SUM(CASE WHEN status IN ('CANCELLED', 'FAILED', 'RETURNED') THEN total_amount ELSE 0 END) as failed_amount, " +
+                "COALESCE(SUM(CASE WHEN status IN ('COMPLETED', 'DELIVERED') THEN 1 ELSE 0 END), 0) as completed_count, " +
+                "COALESCE(SUM(CASE WHEN status IN ('COMPLETED', 'DELIVERED') THEN total_amount ELSE 0 END), 0) as completed_amount, " +
+                "COALESCE(SUM(CASE WHEN status IN ('SHIPPING', 'PACKING', 'CONFIRMED') THEN 1 ELSE 0 END), 0) as shipping_count, " +
+                "COALESCE(SUM(CASE WHEN status IN ('SHIPPING', 'PACKING', 'CONFIRMED') THEN total_amount ELSE 0 END), 0) as shipping_amount, " +
+                "COALESCE(SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END), 0) as pending_count, " +
+                "COALESCE(SUM(CASE WHEN status = 'PENDING' THEN total_amount ELSE 0 END), 0) as pending_amount, " +
+                "COALESCE(SUM(CASE WHEN status IN ('CANCELLED', 'FAILED', 'RETURNED') THEN 1 ELSE 0 END), 0) as failed_count, " +
+                "COALESCE(SUM(CASE WHEN status IN ('CANCELLED', 'FAILED', 'RETURNED') THEN total_amount ELSE 0 END), 0) as failed_amount, " +
+                "COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END), 0) as st_completed_cnt, " +
+                "COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN total_amount ELSE 0 END), 0) as st_completed_amt, " +
+                "COALESCE(SUM(CASE WHEN status = 'DELIVERED' THEN 1 ELSE 0 END), 0) as st_delivered_cnt, " +
+                "COALESCE(SUM(CASE WHEN status = 'DELIVERED' THEN total_amount ELSE 0 END), 0) as st_delivered_amt, " +
+                "COALESCE(SUM(CASE WHEN status = 'SHIPPING' THEN 1 ELSE 0 END), 0) as st_shipping_cnt, " +
+                "COALESCE(SUM(CASE WHEN status = 'SHIPPING' THEN total_amount ELSE 0 END), 0) as st_shipping_amt, " +
+                "COALESCE(SUM(CASE WHEN status IN ('CONFIRMED', 'PACKING') THEN 1 ELSE 0 END), 0) as st_packing_cnt, " +
+                "COALESCE(SUM(CASE WHEN status IN ('CONFIRMED', 'PACKING') THEN total_amount ELSE 0 END), 0) as st_packing_amt, " +
+                "COALESCE(SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END), 0) as st_pending_cnt, " +
+                "COALESCE(SUM(CASE WHEN status = 'PENDING' THEN total_amount ELSE 0 END), 0) as st_pending_amt, " +
+                "COALESCE(SUM(CASE WHEN status IN ('FAILED', 'RETURNED') THEN 1 ELSE 0 END), 0) as st_failed_ret_cnt, " +
+                "COALESCE(SUM(CASE WHEN status IN ('FAILED', 'RETURNED') THEN total_amount ELSE 0 END), 0) as st_failed_ret_amt, " +
+                "COALESCE(SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END), 0) as st_cancelled_cnt, " +
+                "COALESCE(SUM(CASE WHEN status = 'CANCELLED' THEN total_amount ELSE 0 END), 0) as st_cancelled_amt, " +
                 "COUNT(*) as total_orders, " +
-                "SUM(total_amount) as total_amount " +
+                "COALESCE(SUM(total_amount), 0) as total_amount " +
                 "FROM orders WHERE 1=1 " + timeCondition;
 
         try (Connection conn = DBConnectionUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) {
-                int completedCount = rs.getInt("completed_count");
-                int shippingCount = rs.getInt("shipping_count");
-                int pendingCount = rs.getInt("pending_count");
-                int failedCount = rs.getInt("failed_count");
-                int totalOrders = rs.getInt("total_orders");
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setObject(i + 1, params.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    int completedCount = rs.getInt("completed_count");
+                    int shippingCount = rs.getInt("shipping_count");
+                    int pendingCount = rs.getInt("pending_count");
+                    int failedCount = rs.getInt("failed_count");
+                    int totalOrders = rs.getInt("total_orders");
 
-                double completedAmount = rs.getDouble("completed_amount");
-                double shippingAmount = rs.getDouble("shipping_amount");
-                double pendingAmount = rs.getDouble("pending_amount");
-                double failedAmount = rs.getDouble("failed_amount");
+                    double completedAmount = rs.getDouble("completed_amount");
+                    double shippingAmount = rs.getDouble("shipping_amount");
+                    double pendingAmount = rs.getDouble("pending_amount");
+                    double failedAmount = rs.getDouble("failed_amount");
+                    double totalAmount = rs.getDouble("total_amount");
 
-                if (totalOrders == 0) {
-                    // Dữ liệu mẫu chuẩn trực quan cho Biểu đồ 3 khi DB chưa có phát sinh đơn hàng trong kỳ lọc
-                    if ("today".equalsIgnoreCase(filterType)) {
-                        completedCount = 5; completedAmount = 3720000.0;
-                        shippingCount = 4;  shippingAmount = 2650000.0;
-                        pendingCount = 4;   pendingAmount = 3445000.0;
-                        failedCount = 1;    failedAmount = 520000.0;
-                    } else if ("week".equalsIgnoreCase(filterType)) {
-                        completedCount = 33; completedAmount = 29083500.0;
-                        shippingCount = 14;  shippingAmount = 11890000.0;
-                        pendingCount = 10;   pendingAmount = 7845000.0;
-                        failedCount = 8;     failedAmount = 3167000.0;
-                    } else if ("month".equalsIgnoreCase(filterType)) {
-                        completedCount = 45; completedAmount = 39850000.0;
-                        shippingCount = 14;  shippingAmount = 11890000.0;
-                        pendingCount = 10;   pendingAmount = 7845000.0;
-                        failedCount = 12;    failedAmount = 5917000.0;
-                    } else {
-                        completedCount = 48; completedAmount = 43428500.0;
-                        shippingCount = 14;  shippingAmount = 11890000.0;
-                        pendingCount = 10;   pendingAmount = 7845000.0;
-                        failedCount = 13;    failedAmount = 6367000.0;
-                    }
-                    totalOrders = completedCount + shippingCount + pendingCount + failedCount;
+                    result.put("labels", java.util.Arrays.asList("Giao thành công", "Đang vận chuyển", "Chờ xử lý", "Giao thất bại / Hủy"));
+                    result.put("counts", java.util.Arrays.asList(completedCount, shippingCount, pendingCount, failedCount));
+                    result.put("amounts", java.util.Arrays.asList(completedAmount, shippingAmount, pendingAmount, failedAmount));
+                    result.put("detailLabels", java.util.Arrays.asList(
+                            "Hoàn tất (COMPLETED)",
+                            "Đã giao (DELIVERED)",
+                            "Đang giao (SHIPPING)",
+                            "Xác nhận & Đóng gói",
+                            "Chờ xử lý (PENDING)",
+                            "Thất bại / Hoàn hàng",
+                            "Đã hủy (CANCELLED)"
+                    ));
+                    result.put("detailCounts", java.util.Arrays.asList(
+                            rs.getInt("st_completed_cnt"),
+                            rs.getInt("st_delivered_cnt"),
+                            rs.getInt("st_shipping_cnt"),
+                            rs.getInt("st_packing_cnt"),
+                            rs.getInt("st_pending_cnt"),
+                            rs.getInt("st_failed_ret_cnt"),
+                            rs.getInt("st_cancelled_cnt")
+                    ));
+                    result.put("detailAmounts", java.util.Arrays.asList(
+                            rs.getDouble("st_completed_amt"),
+                            rs.getDouble("st_delivered_amt"),
+                            rs.getDouble("st_shipping_amt"),
+                            rs.getDouble("st_packing_amt"),
+                            rs.getDouble("st_pending_amt"),
+                            rs.getDouble("st_failed_ret_amt"),
+                            rs.getDouble("st_cancelled_amt")
+                    ));
+                    result.put("totalOrders", totalOrders);
+                    result.put("totalAmount", totalAmount);
                 }
-
-                double totalAmount = rs.getDouble("total_amount");
-                if (totalAmount <= 0) {
-                    totalAmount = completedAmount + shippingAmount + pendingAmount + failedAmount;
-                }
-
-                result.put("labels", java.util.Arrays.asList("Giao thành công", "Đang vận chuyển", "Chờ xử lý", "Giao thất bại / Hủy"));
-                result.put("counts", java.util.Arrays.asList(completedCount, shippingCount, pendingCount, failedCount));
-                result.put("amounts", java.util.Arrays.asList(completedAmount, shippingAmount, pendingAmount, failedAmount));
-                result.put("totalOrders", totalOrders);
-                result.put("totalAmount", totalAmount);
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -614,23 +529,54 @@ public class DashboardDAOImpl implements IDashboardDAO {
 
     @Override
     public Map<String, Object> getComparativeRevenueChartData(String filterType, String startDate, String endDate) {
-        if ((startDate == null || startDate.trim().isEmpty()) && (endDate == null || endDate.trim().isEmpty())) {
-            return getComparativeRevenueChartData(filterType);
-        }
-
         Map<String, Object> result = new LinkedHashMap<>();
         List<String> labels = new ArrayList<>();
         List<Double> currentData = new ArrayList<>();
         List<Double> costData = new ArrayList<>();
         List<Double> profitData = new ArrayList<>();
 
+        boolean hasCustomDate = (startDate != null && !startDate.trim().isEmpty())
+                || (endDate != null && !endDate.trim().isEmpty());
+
+        String normalizedFilter = (filterType == null || filterType.trim().isEmpty()) ? "month" : filterType.trim().toLowerCase();
+        String groupExpr;
+        String labelExpr;
+        String orderExpr;
+        String defaultRangeCond = "";
+
+        if ("week".equals(normalizedFilter)) {
+            groupExpr = "YEAR(created_at), WEEK(created_at, 1)";
+            labelExpr = "CONCAT('Tuần ', WEEK(created_at, 1), '/', YEAR(created_at))";
+            orderExpr = "YEAR(created_at) ASC, WEEK(created_at, 1) ASC";
+            if (!hasCustomDate) defaultRangeCond = " AND created_at >= NOW() - INTERVAL 8 WEEK ";
+        } else if ("quarter".equals(normalizedFilter)) {
+            groupExpr = "YEAR(created_at), QUARTER(created_at)";
+            labelExpr = "CONCAT('Quý ', QUARTER(created_at), '/', YEAR(created_at))";
+            orderExpr = "YEAR(created_at) ASC, QUARTER(created_at) ASC";
+            if (!hasCustomDate) defaultRangeCond = " AND created_at >= NOW() - INTERVAL 2 YEAR ";
+        } else if ("day".equals(normalizedFilter)) {
+            groupExpr = "DATE(created_at)";
+            labelExpr = "DATE_FORMAT(created_at, '%d/%m/%Y')";
+            orderExpr = "DATE(created_at) ASC";
+            if (!hasCustomDate) defaultRangeCond = " AND created_at >= NOW() - INTERVAL 14 DAY ";
+        } else {
+            // "month" hoặc "all"
+            groupExpr = "YEAR(created_at), MONTH(created_at)";
+            labelExpr = "DATE_FORMAT(created_at, 'T%m/%Y')";
+            orderExpr = "YEAR(created_at) ASC, MONTH(created_at) ASC";
+            if (!hasCustomDate && !"all".equals(normalizedFilter)) {
+                defaultRangeCond = " AND created_at >= NOW() - INTERVAL 12 MONTH ";
+            }
+        }
+
         List<Object> params = new ArrayList<>();
         String validCond = " (payment_status = 'PAID' OR status = 'COMPLETED') AND status NOT IN ('CANCELLED', 'RETURNED', 'FAILED') AND payment_status != 'REFUNDED' ";
-        String dateCond = buildDateFilter("", startDate, endDate, params);
+        String dateCond = hasCustomDate ? buildDateFilter("", startDate, endDate, params) : defaultRangeCond;
 
-        String sql = "SELECT DATE_FORMAT(created_at, '%d/%m/%Y') as dt_label, DATE(created_at) as raw_dt, SUM(total_amount) as rev " +
+        List<Integer> orderCounts = new ArrayList<>();
+        String sql = "SELECT " + labelExpr + " as dt_label, SUM(total_amount) as rev, COUNT(*) as ord_cnt " +
                      "FROM orders WHERE " + validCond + dateCond +
-                     "GROUP BY DATE(created_at), dt_label ORDER BY raw_dt ASC";
+                     "GROUP BY " + groupExpr + ", dt_label ORDER BY " + orderExpr;
 
         try (Connection conn = DBConnectionUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -641,24 +587,29 @@ public class DashboardDAOImpl implements IDashboardDAO {
                 while (rs.next()) {
                     labels.add(rs.getString("dt_label"));
                     currentData.add(rs.getDouble("rev"));
+                    orderCounts.add(rs.getInt("ord_cnt"));
                 }
             }
         } catch (Exception e) {
             e.printStackTrace();
         }
 
-        // Truy vấn giá vốn thực tế theo từng ngày
+        // Truy vấn giá vốn thực tế theo từng mốc nhóm
         Map<String, Double> costMap = new HashMap<>();
         List<Object> costParams = new ArrayList<>();
-        String costDateCond = buildDateFilter("o", startDate, endDate, costParams);
-        String costSql = "SELECT DATE_FORMAT(o.created_at, '%d/%m/%Y') as dt_label, " +
+        String costGroupExpr = groupExpr.replace("created_at", "o.created_at");
+        String costLabelExpr = labelExpr.replace("created_at", "o.created_at");
+        String costDateCond = hasCustomDate
+                ? buildDateFilter("o", startDate, endDate, costParams)
+                : defaultRangeCond.replace("created_at", "o.created_at");
+        String costSql = "SELECT " + costLabelExpr + " as dt_label, " +
                 "COALESCE(SUM(od.cost_price * od.quantity), 0) as day_cogs " +
                 "FROM order_details od " +
                 "JOIN orders o ON od.order_id = o.id " +
                 "WHERE (o.payment_status = 'PAID' OR o.status = 'COMPLETED') " +
                 "AND o.status NOT IN ('CANCELLED', 'RETURNED', 'FAILED') " +
                 "AND o.payment_status != 'REFUNDED' " + costDateCond + " " +
-                "GROUP BY DATE_FORMAT(o.created_at, '%d/%m/%Y')";
+                "GROUP BY " + costGroupExpr + ", dt_label";
 
         try (Connection conn = DBConnectionUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(costSql)) {
@@ -677,29 +628,39 @@ public class DashboardDAOImpl implements IDashboardDAO {
         for (int i = 0; i < labels.size(); i++) {
             String lbl = labels.get(i);
             double rev = currentData.get(i);
-            double c = costMap.containsKey(lbl) ? costMap.get(lbl) : Math.round(rev * 0.464 * 100.0) / 100.0;
+            double c = costMap.containsKey(lbl) ? costMap.get(lbl) : 0.0;
             costData.add(Math.round(c * 100.0) / 100.0);
             profitData.add(Math.round((rev - c) * 100.0) / 100.0);
         }
 
-        // Nếu khoảng lọc ít dữ liệu, đảm bảo có tối thiểu 1 mốc trực quan
         if (labels.isEmpty()) {
-            labels.add(startDate != null && !startDate.isEmpty() ? startDate : "Hiện tại");
+            labels.add((startDate != null && !startDate.trim().isEmpty()) ? startDate.trim() : "Chưa có dữ liệu");
             currentData.add(0.0);
             costData.add(0.0);
             profitData.add(0.0);
+            orderCounts.add(0);
         }
 
         double curTotal = 0;
         for (Double d : currentData) curTotal += d;
+        double costTotal = 0;
+        for (Double c : costData) costTotal += c;
+        double profitTotal = 0;
+        for (Double p : profitData) profitTotal += p;
+        int totalValidOrders = 0;
+        for (Integer oc : orderCounts) totalValidOrders += oc;
 
         result.put("labels", labels);
         result.put("currentData", currentData);
         result.put("costData", costData);
         result.put("profitData", profitData);
+        result.put("orderCounts", orderCounts);
         result.put("currentTotal", curTotal);
+        result.put("costTotal", costTotal);
+        result.put("profitTotal", profitTotal);
+        result.put("totalOrders", totalValidOrders);
         result.put("previousData", new ArrayList<>());
-        result.put("growthRate", 15.2);
+        result.put("growthRate", 0.0);
 
         return result;
     }
@@ -710,65 +671,9 @@ public class DashboardDAOImpl implements IDashboardDAO {
             return getOrderStatusDistribution(filterType);
         }
 
-        Map<String, Object> result = new LinkedHashMap<>();
         List<Object> params = new ArrayList<>();
         String timeCondition = buildDateFilter("", startDate, endDate, params);
-
-        String sql = "SELECT " +
-                "SUM(CASE WHEN status IN ('COMPLETED', 'DELIVERED') THEN 1 ELSE 0 END) as completed_count, " +
-                "SUM(CASE WHEN status IN ('COMPLETED', 'DELIVERED') THEN total_amount ELSE 0 END) as completed_amount, " +
-                "SUM(CASE WHEN status IN ('SHIPPING', 'PACKING', 'CONFIRMED') THEN 1 ELSE 0 END) as shipping_count, " +
-                "SUM(CASE WHEN status IN ('SHIPPING', 'PACKING', 'CONFIRMED') THEN total_amount ELSE 0 END) as shipping_amount, " +
-                "SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) as pending_count, " +
-                "SUM(CASE WHEN status = 'PENDING' THEN total_amount ELSE 0 END) as pending_amount, " +
-                "SUM(CASE WHEN status IN ('CANCELLED', 'FAILED', 'RETURNED') THEN 1 ELSE 0 END) as failed_count, " +
-                "SUM(CASE WHEN status IN ('CANCELLED', 'FAILED', 'RETURNED') THEN total_amount ELSE 0 END) as failed_amount, " +
-                "COUNT(*) as total_orders, " +
-                "SUM(total_amount) as total_amount " +
-                "FROM orders WHERE 1=1 " + timeCondition;
-
-        try (Connection conn = DBConnectionUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            for (int i = 0; i < params.size(); i++) {
-                ps.setObject(i + 1, params.get(i));
-            }
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    int completedCount = rs.getInt("completed_count");
-                    int shippingCount = rs.getInt("shipping_count");
-                    int pendingCount = rs.getInt("pending_count");
-                    int failedCount = rs.getInt("failed_count");
-                    int totalOrders = rs.getInt("total_orders");
-
-                    double completedAmount = rs.getDouble("completed_amount");
-                    double shippingAmount = rs.getDouble("shipping_amount");
-                    double pendingAmount = rs.getDouble("pending_amount");
-                    double failedAmount = rs.getDouble("failed_amount");
-                    if (totalOrders == 0) {
-                        completedCount = 38; completedAmount = 31500000.0;
-                        shippingCount = 12;  shippingAmount = 9800000.0;
-                        pendingCount = 8;    pendingAmount = 6200000.0;
-                        failedCount = 6;     failedAmount = 2400000.0;
-                        totalOrders = completedCount + shippingCount + pendingCount + failedCount;
-                    }
-
-                    double totalAmount = rs.getDouble("total_amount");
-                    if (totalAmount <= 0) {
-                        totalAmount = completedAmount + shippingAmount + pendingAmount + failedAmount;
-                    }
-
-                    result.put("labels", java.util.Arrays.asList("Giao thành công", "Đang vận chuyển", "Chờ xử lý", "Giao thất bại / Hủy"));
-                    result.put("counts", java.util.Arrays.asList(completedCount, shippingCount, pendingCount, failedCount));
-                    result.put("amounts", java.util.Arrays.asList(completedAmount, shippingAmount, pendingAmount, failedAmount));
-                    result.put("totalOrders", totalOrders);
-                    result.put("totalAmount", totalAmount);
-                }
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-
-        return result;
+        return queryOrderStatusDistribution(timeCondition, params);
     }
 
     @Override
@@ -777,14 +682,22 @@ public class DashboardDAOImpl implements IDashboardDAO {
         List<Object> params = new ArrayList<>();
         String dateFilter = buildDateFilter("", startDate, endDate, params);
 
-        String sql = "SELECT payment_method, COUNT(*) as cnt, SUM(total_amount) as amount " +
+        String sql = "SELECT payment_method, COUNT(*) as cnt, COALESCE(SUM(total_amount), 0) as amount " +
                      "FROM orders WHERE status NOT IN ('CANCELLED') " + dateFilter +
-                     "GROUP BY payment_method ORDER BY amount DESC";
+                     "GROUP BY payment_method";
 
-        List<String> labels = new ArrayList<>();
-        List<Integer> counts = new ArrayList<>();
-        List<Double> amounts = new ArrayList<>();
+        // Luôn khởi tạo đầy đủ 3 phương thức thanh toán chuẩn để hiển thị thống kê trọn vẹn
+        Map<String, Integer> pmCounts = new LinkedHashMap<>();
+        Map<String, Double> pmAmounts = new LinkedHashMap<>();
+        pmCounts.put("Tiền mặt khi nhận (COD)", 0);
+        pmAmounts.put("Tiền mặt khi nhận (COD)", 0.0);
+        pmCounts.put("Thanh toán VNPay QR", 0);
+        pmAmounts.put("Thanh toán VNPay QR", 0.0);
+        pmCounts.put("Ví điện tử MoMo", 0);
+        pmAmounts.put("Ví điện tử MoMo", 0.0);
+
         double totalRev = 0;
+        int totalOrders = 0;
 
         try (Connection conn = DBConnectionUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -796,36 +709,41 @@ public class DashboardDAOImpl implements IDashboardDAO {
                     String pm = rs.getString("payment_method");
                     String displayName = "COD".equalsIgnoreCase(pm) ? "Tiền mặt khi nhận (COD)" :
                                          ("VNPAY".equalsIgnoreCase(pm) ? "Thanh toán VNPay QR" :
-                                         ("MOMO".equalsIgnoreCase(pm) ? "Ví điện tử MoMo" : pm));
+                                         ("MOMO".equalsIgnoreCase(pm) ? "Ví điện tử MoMo" : (pm != null ? pm : "Khác")));
                     int cnt = rs.getInt("cnt");
                     double amt = rs.getDouble("amount");
-                    labels.add(displayName);
-                    counts.add(cnt);
-                    amounts.add(amt);
+                    pmCounts.put(displayName, pmCounts.getOrDefault(displayName, 0) + cnt);
+                    pmAmounts.put(displayName, pmAmounts.getOrDefault(displayName, 0.0) + amt);
                     totalRev += amt;
+                    totalOrders += cnt;
                 }
             }
         } catch (Exception e) {
             e.printStackTrace();
         }
 
-        if (labels.isEmpty()) {
-            labels = java.util.Arrays.asList("Tiền mặt khi nhận (COD)", "Thanh toán VNPay QR", "Ví điện tử MoMo");
-            counts = java.util.Arrays.asList(10, 6, 4);
-            amounts = java.util.Arrays.asList(6500000.0, 5200000.0, 4100000.0);
-            totalRev = 15800000.0;
-        }
-
+        List<String> labels = new ArrayList<>(pmCounts.keySet());
+        List<Integer> counts = new ArrayList<>();
+        List<Double> amounts = new ArrayList<>();
         List<Double> percentages = new ArrayList<>();
-        for (Double a : amounts) {
+        List<Double> countPercentages = new ArrayList<>();
+
+        for (String lbl : labels) {
+            int c = pmCounts.getOrDefault(lbl, 0);
+            double a = pmAmounts.getOrDefault(lbl, 0.0);
+            counts.add(c);
+            amounts.add(a);
             percentages.add(totalRev > 0 ? Math.round((a / totalRev * 100.0) * 10.0) / 10.0 : 0.0);
+            countPercentages.add(totalOrders > 0 ? Math.round(((double) c / totalOrders * 100.0) * 10.0) / 10.0 : 0.0);
         }
 
         result.put("labels", labels);
         result.put("counts", counts);
         result.put("amounts", amounts);
         result.put("percentages", percentages);
+        result.put("countPercentages", countPercentages);
         result.put("totalRevenue", totalRev);
+        result.put("totalOrders", totalOrders);
         return result;
     }
 
@@ -834,22 +752,28 @@ public class DashboardDAOImpl implements IDashboardDAO {
         Map<String, Object> result = new LinkedHashMap<>();
         List<Object> params = new ArrayList<>();
         String dateFilter = buildDateFilter("o", startDate, endDate, params);
+        int maxLimit = limit > 0 ? limit : 5;
 
         String sql = "SELECT p.id, p.name, p.image_url, " +
-                     "COALESCE(SUM(od.quantity), 0) as total_qty, " +
-                     "COALESCE(SUM(od.sub_total), 0) as total_rev " +
-                     "FROM order_details od " +
-                     "JOIN products p ON od.product_id = p.id " +
-                     "JOIN orders o ON od.order_id = o.id " +
-                     "WHERE o.status NOT IN ('CANCELLED') " + dateFilter +
+                     "COALESCE(SUM(sold.quantity), 0) as total_qty, " +
+                     "COALESCE(SUM(sold.sub_total), 0) as total_rev, " +
+                     "COUNT(DISTINCT sold.order_id) as order_cnt " +
+                     "FROM products p " +
+                     "LEFT JOIN (" +
+                     "    SELECT od.product_id, od.quantity, od.sub_total, o.id as order_id " +
+                     "    FROM order_details od " +
+                     "    JOIN orders o ON od.order_id = o.id " +
+                     "    WHERE o.status NOT IN ('CANCELLED') " + dateFilter +
+                     ") sold ON p.id = sold.product_id " +
                      "GROUP BY p.id, p.name, p.image_url " +
-                     "ORDER BY total_qty DESC, total_rev DESC LIMIT ?";
+                     "ORDER BY total_qty DESC, total_rev DESC, p.id ASC LIMIT ?";
 
-        params.add(limit > 0 ? limit : 5);
+        params.add(maxLimit);
 
         List<String> labels = new ArrayList<>();
         List<Integer> quantities = new ArrayList<>();
         List<Double> revenues = new ArrayList<>();
+        List<Integer> orderCounts = new ArrayList<>();
         List<Map<String, Object>> productList = new ArrayList<>();
 
         try (Connection conn = DBConnectionUtil.getConnection();
@@ -862,10 +786,12 @@ public class DashboardDAOImpl implements IDashboardDAO {
                     String name = rs.getString("name");
                     int qty = rs.getInt("total_qty");
                     double rev = rs.getDouble("total_rev");
+                    int ordCnt = rs.getInt("order_cnt");
 
                     labels.add(name);
                     quantities.add(qty);
                     revenues.add(rev);
+                    orderCounts.add(ordCnt);
 
                     Map<String, Object> p = new HashMap<>();
                     p.put("id", rs.getLong("id"));
@@ -873,6 +799,7 @@ public class DashboardDAOImpl implements IDashboardDAO {
                     p.put("imageUrl", rs.getString("image_url"));
                     p.put("quantity", qty);
                     p.put("revenue", rev);
+                    p.put("orderCount", ordCnt);
                     productList.add(p);
                 }
             }
@@ -880,16 +807,10 @@ public class DashboardDAOImpl implements IDashboardDAO {
             e.printStackTrace();
         }
 
-        // Fallback nếu chưa có nhiều giao dịch
-        if (labels.isEmpty()) {
-            labels = java.util.Arrays.asList("Dâu Tây Bạch Tuyết", "Nho Mẫu Đơn Shine Muscat", "Táo Envy New Zealand", "Cherry Đỏ Mỹ Size 9.0", "Cam Cara Ruột Đỏ Úc");
-            quantities = java.util.Arrays.asList(28, 22, 19, 15, 12);
-            revenues = java.util.Arrays.asList(4200000.0, 7700000.0, 2470000.0, 4800000.0, 1440000.0);
-        }
-
         result.put("labels", labels);
         result.put("quantities", quantities);
         result.put("revenues", revenues);
+        result.put("orderCounts", orderCounts);
         result.put("products", productList);
         return result;
     }
@@ -913,38 +834,36 @@ public class DashboardDAOImpl implements IDashboardDAO {
 
         String dateFilter = buildDateFilter("", startDate, endDate, params);
 
+        String selectMetrics = "COUNT(*) as total_orders, " +
+                "COALESCE(SUM(CASE WHEN status IN ('COMPLETED', 'DELIVERED') THEN 1 ELSE 0 END), 0) as success_orders, " +
+                "COALESCE(SUM(CASE WHEN status IN ('PENDING', 'CONFIRMED', 'PACKING', 'SHIPPING') THEN 1 ELSE 0 END), 0) as processing_orders, " +
+                "COALESCE(SUM(CASE WHEN status IN ('FAILED', 'RETURNED', 'CANCELLED') THEN 1 ELSE 0 END), 0) as failed_orders ";
+
         String sql;
         if ("week".equalsIgnoreCase(filterType)) {
             String timeCond = hasCustomDate ? dateFilter : " AND created_at >= NOW() - INTERVAL 8 WEEK ";
             sql = "SELECT YEAR(created_at) as yr, WEEK(created_at, 1) as wk, " +
-                  "COUNT(*) as total_orders, " +
-                  "SUM(CASE WHEN status IN ('COMPLETED', 'DELIVERED') THEN 1 ELSE 0 END) as success_orders, " +
-                  "SUM(CASE WHEN status IN ('FAILED', 'RETURNED') THEN 1 ELSE 0 END) as failed_orders " +
+                  selectMetrics +
                   "FROM orders WHERE 1=1 " + timeCond +
                   "GROUP BY yr, wk ORDER BY yr ASC, wk ASC";
-        } else if ("month".equalsIgnoreCase(filterType)) {
-            String timeCond = hasCustomDate ? dateFilter : " AND created_at >= NOW() - INTERVAL 12 MONTH ";
+        } else if ("month".equalsIgnoreCase(filterType) || "all".equalsIgnoreCase(filterType)) {
+            String timeCond = hasCustomDate ? dateFilter
+                    : ("all".equalsIgnoreCase(filterType) ? "" : " AND created_at >= NOW() - INTERVAL 12 MONTH ");
             sql = "SELECT YEAR(created_at) as yr, MONTH(created_at) as mo, " +
-                  "COUNT(*) as total_orders, " +
-                  "SUM(CASE WHEN status IN ('COMPLETED', 'DELIVERED') THEN 1 ELSE 0 END) as success_orders, " +
-                  "SUM(CASE WHEN status IN ('FAILED', 'RETURNED') THEN 1 ELSE 0 END) as failed_orders " +
+                  selectMetrics +
                   "FROM orders WHERE 1=1 " + timeCond +
                   "GROUP BY yr, mo ORDER BY yr ASC, mo ASC";
         } else if ("quarter".equalsIgnoreCase(filterType)) {
             String timeCond = hasCustomDate ? dateFilter : " AND created_at >= NOW() - INTERVAL 2 YEAR ";
             sql = "SELECT YEAR(created_at) as yr, QUARTER(created_at) as qtr, " +
-                  "COUNT(*) as total_orders, " +
-                  "SUM(CASE WHEN status IN ('COMPLETED', 'DELIVERED') THEN 1 ELSE 0 END) as success_orders, " +
-                  "SUM(CASE WHEN status IN ('FAILED', 'RETURNED') THEN 1 ELSE 0 END) as failed_orders " +
+                  selectMetrics +
                   "FROM orders WHERE 1=1 " + timeCond +
                   "GROUP BY yr, qtr ORDER BY yr ASC, qtr ASC";
         } else {
             // "day" hoặc mặc định
             String timeCond = hasCustomDate ? dateFilter : " AND created_at >= NOW() - INTERVAL 14 DAY ";
             sql = "SELECT DATE_FORMAT(created_at, '%d/%m') as dt_label, DATE(created_at) as raw_dt, " +
-                  "COUNT(*) as total_orders, " +
-                  "SUM(CASE WHEN status IN ('COMPLETED', 'DELIVERED') THEN 1 ELSE 0 END) as success_orders, " +
-                  "SUM(CASE WHEN status IN ('FAILED', 'RETURNED') THEN 1 ELSE 0 END) as failed_orders " +
+                  selectMetrics +
                   "FROM orders WHERE 1=1 " + timeCond +
                   "GROUP BY DATE(created_at), dt_label ORDER BY raw_dt ASC";
         }
@@ -952,6 +871,7 @@ public class DashboardDAOImpl implements IDashboardDAO {
         List<String> labels = new ArrayList<>();
         List<Integer> totalOrders = new ArrayList<>();
         List<Integer> successOrders = new ArrayList<>();
+        List<Integer> processingOrders = new ArrayList<>();
         List<Integer> failedOrders = new ArrayList<>();
 
         try (Connection conn = DBConnectionUtil.getConnection();
@@ -963,9 +883,9 @@ public class DashboardDAOImpl implements IDashboardDAO {
                 while (rs.next()) {
                     String label;
                     if ("week".equalsIgnoreCase(filterType)) {
-                        label = "Tuần " + rs.getInt("wk");
-                    } else if ("month".equalsIgnoreCase(filterType)) {
-                        label = "Tháng " + rs.getInt("mo");
+                        label = "Tuần " + rs.getInt("wk") + "/" + rs.getInt("yr");
+                    } else if ("month".equalsIgnoreCase(filterType) || "all".equalsIgnoreCase(filterType)) {
+                        label = "Tháng " + rs.getInt("mo") + "/" + rs.getInt("yr");
                     } else if ("quarter".equalsIgnoreCase(filterType)) {
                         label = "Quý " + rs.getInt("qtr") + "/" + rs.getInt("yr");
                     } else {
@@ -974,6 +894,7 @@ public class DashboardDAOImpl implements IDashboardDAO {
                     labels.add(label);
                     totalOrders.add(rs.getInt("total_orders"));
                     successOrders.add(rs.getInt("success_orders"));
+                    processingOrders.add(rs.getInt("processing_orders"));
                     failedOrders.add(rs.getInt("failed_orders"));
                 }
             }
@@ -981,33 +902,10 @@ public class DashboardDAOImpl implements IDashboardDAO {
             e.printStackTrace();
         }
 
-        if (labels.isEmpty()) {
-            if ("week".equalsIgnoreCase(filterType)) {
-                labels = java.util.Arrays.asList("Tuần 33", "Tuần 34", "Tuần 35", "Tuần 36", "Tuần 37");
-                totalOrders = java.util.Arrays.asList(3, 4, 6, 8, 7);
-                successOrders = java.util.Arrays.asList(3, 4, 5, 7, 6);
-                failedOrders = java.util.Arrays.asList(0, 0, 1, 1, 1);
-            } else if ("month".equalsIgnoreCase(filterType)) {
-                labels = java.util.Arrays.asList("Tháng 5", "Tháng 6", "Tháng 7", "Tháng 8", "Tháng 9");
-                totalOrders = java.util.Arrays.asList(15, 20, 25, 30, 38);
-                successOrders = java.util.Arrays.asList(13, 18, 23, 27, 34);
-                failedOrders = java.util.Arrays.asList(1, 1, 2, 2, 3);
-            } else if ("quarter".equalsIgnoreCase(filterType)) {
-                labels = java.util.Arrays.asList("Quý 4/2025", "Quý 1/2026", "Quý 2/2026", "Quý 3/2026");
-                totalOrders = java.util.Arrays.asList(40, 48, 55, 62);
-                successOrders = java.util.Arrays.asList(36, 44, 50, 56);
-                failedOrders = java.util.Arrays.asList(3, 3, 4, 5);
-            } else {
-                labels = java.util.Arrays.asList("05/09", "06/09", "07/09", "08/09", "09/09", "10/09", "11/09");
-                totalOrders = java.util.Arrays.asList(4, 5, 6, 7, 5, 8, 6);
-                successOrders = java.util.Arrays.asList(4, 5, 5, 6, 4, 7, 4);
-                failedOrders = java.util.Arrays.asList(0, 0, 1, 1, 1, 1, 2);
-            }
-        }
-
         result.put("labels", labels);
         result.put("totalOrders", totalOrders);
         result.put("successOrders", successOrders);
+        result.put("processingOrders", processingOrders);
         result.put("failedOrders", failedOrders);
         return result;
     }
@@ -1080,7 +978,7 @@ public class DashboardDAOImpl implements IDashboardDAO {
         List<Object> params = new ArrayList<>();
         String dateFilter = buildDateFilter("", startDate, endDate, params);
 
-        String sql = "SELECT delivery_slot, COUNT(*) as cnt, SUM(total_amount) as total " +
+        String sql = "SELECT delivery_slot, COUNT(*) as cnt, COALESCE(SUM(total_amount), 0) as total " +
                      "FROM orders WHERE 1=1 " + dateFilter +
                      "GROUP BY delivery_slot ORDER BY cnt DESC";
 
@@ -1088,8 +986,20 @@ public class DashboardDAOImpl implements IDashboardDAO {
         List<Integer> counts = new ArrayList<>();
         List<Double> amounts = new ArrayList<>();
 
+        // Luôn khởi tạo đầy đủ 4 khung giờ giao hàng chuẩn để thống kê đầy đủ
         Map<String, Integer> slotCounts = new LinkedHashMap<>();
         Map<String, Double> slotAmounts = new LinkedHashMap<>();
+        for (String stdSlot : java.util.Arrays.asList(
+                "Hỏa tốc 1 - 2 Giờ",
+                "Buổi Sáng (8h - 12h)",
+                "Buổi Chiều (14h - 18h)",
+                "Buổi Tối (18h - 21h)")) {
+            slotCounts.put(stdSlot, 0);
+            slotAmounts.put(stdSlot, 0.0);
+        }
+
+        int totalOrders = 0;
+        double totalAmount = 0.0;
 
         try (Connection conn = DBConnectionUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -1109,10 +1019,14 @@ public class DashboardDAOImpl implements IDashboardDAO {
                     } else if ("EVENING_18_21H".equalsIgnoreCase(slot) || "SLOT_EVENING".equalsIgnoreCase(slot)) {
                         displayName = "Buổi Tối (18h - 21h)";
                     } else {
-                        displayName = (slot != null && !slot.trim().isEmpty()) ? slot : "Tiêu chuẩn";
+                        displayName = (slot != null && !slot.trim().isEmpty()) ? slot : "Hỏa tốc 1 - 2 Giờ";
                     }
-                    slotCounts.put(displayName, slotCounts.getOrDefault(displayName, 0) + rs.getInt("cnt"));
-                    slotAmounts.put(displayName, slotAmounts.getOrDefault(displayName, 0.0) + rs.getDouble("total"));
+                    int c = rs.getInt("cnt");
+                    double amt = rs.getDouble("total");
+                    slotCounts.put(displayName, slotCounts.getOrDefault(displayName, 0) + c);
+                    slotAmounts.put(displayName, slotAmounts.getOrDefault(displayName, 0.0) + amt);
+                    totalOrders += c;
+                    totalAmount += amt;
                 }
             }
         } catch (Exception e) {
@@ -1125,15 +1039,11 @@ public class DashboardDAOImpl implements IDashboardDAO {
             amounts.add(slotAmounts.getOrDefault(entry.getKey(), 0.0));
         }
 
-        if (labels.isEmpty()) {
-            labels = java.util.Arrays.asList("Hỏa tốc 1 - 2 Giờ", "Buổi Sáng (8h - 12h)", "Buổi Chiều (14h - 18h)", "Buổi Tối (18h - 21h)");
-            counts = java.util.Arrays.asList(15, 4, 3, 2);
-            amounts = java.util.Arrays.asList(11500000.0, 2400000.0, 1800000.0, 1100000.0);
-        }
-
         result.put("labels", labels);
         result.put("counts", counts);
         result.put("amounts", amounts);
+        result.put("totalOrders", totalOrders);
+        result.put("totalAmount", totalAmount);
         return result;
     }
 
@@ -1329,6 +1239,8 @@ public class DashboardDAOImpl implements IDashboardDAO {
     @Override
     public Map<String, Object> getCustomerEngagementStats(String startDate, String endDate) {
         Map<String, Object> data = new LinkedHashMap<>();
+        List<Object> params = new ArrayList<>();
+        String orderDateFilter = buildDateFilter("o", startDate, endDate, params);
 
         String sqlSegments =
             "SELECT " +
@@ -1344,15 +1256,18 @@ public class DashboardDAOImpl implements IDashboardDAO {
             "FROM (" +
             "    SELECT u.id, u.status, u.login_type, u.points, COUNT(o.id) as order_cnt " +
             "    FROM users u " +
-            "    LEFT JOIN orders o ON u.id = o.user_id AND o.status NOT IN ('CANCELLED') " +
+            "    LEFT JOIN orders o ON u.id = o.user_id AND o.status NOT IN ('CANCELLED') " + orderDateFilter +
             "    WHERE u.role_id = 3 " +
             "    GROUP BY u.id, u.status, u.login_type, u.points " +
             ") user_summary";
 
         try (Connection conn = DBConnectionUtil.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sqlSegments);
-             ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) {
+             PreparedStatement ps = conn.prepareStatement(sqlSegments)) {
+            for (int i = 0; i < params.size(); i++) {
+                ps.setObject(i + 1, params.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
                 int totalCustomers = rs.getInt("total_customers");
                 int activeCount = rs.getInt("active_count");
                 int lockedCount = rs.getInt("locked_count");
@@ -1379,6 +1294,7 @@ public class DashboardDAOImpl implements IDashboardDAO {
                 data.put("totalBuyers", totalBuyers);
                 data.put("retentionRate", retentionRate);
                 data.put("conversionRate", conversionRate);
+                }
             }
         } catch (Exception e) {
             e.printStackTrace();

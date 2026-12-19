@@ -23,11 +23,15 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class GeminiServiceImpl implements IGeminiService {
 
+    private static final HttpClient SHARED_HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(6))
+            .build();
+
     private final HttpClient httpClient;
     private final Gson gson;
     private final IProductService productService;
 
-    // LRU Cache có giới hạn tối đa 500 câu hỏi và TTL 12 giờ, chống rò rỉ bộ nhớ (Memory Leak)
+    // LRU Cache có giới hạn tối đa 500 câu hỏi và TTL 12 giờ, chống rò rỉ bộ nhớ (Memory Leak) và chống tràn token
     private static final int MAX_CACHE_SIZE = 500;
     private static final long CACHE_TTL_MS = 12 * 60 * 60 * 1000L; // 12 giờ
     private static final Map<String, CachedResponse> RESPONSE_CACHE = Collections.synchronizedMap(
@@ -38,6 +42,25 @@ public class GeminiServiceImpl implements IGeminiService {
                 }
             }
     );
+
+    // Cache riêng cho các tác vụ GeminiService-Product (Mô tả, Bài viết, FAQ, Specs, Review, Inventory) để tiết kiệm 70-80% token
+    private static final Map<String, CachedResponse> PRODUCT_AI_CACHE = Collections.synchronizedMap(
+            new LinkedHashMap<String, CachedResponse>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, CachedResponse> eldest) {
+                    return size() > MAX_CACHE_SIZE;
+                }
+            }
+    );
+
+    // Khóa chống gọi trùng lặp đồng thời (In-flight Deduplication) cho cùng 1 prompt
+    private static final ConcurrentHashMap<String, Object> IN_FLIGHT_LOCKS = new ConcurrentHashMap<>();
+
+    // Cooldown tạm thời theo từng model khi gặp lỗi 503/429/404/Timeout (5 phút cho 503/timeout, 30 phút cho 404)
+    private static final long MODEL_COOLDOWN_MS = 5 * 60 * 1000L;
+    private static final long MODEL_NOT_FOUND_COOLDOWN_MS = 30 * 60 * 1000L;
+    private static final int MAX_ATTEMPTS_PER_REQUEST = 2;
+    private static final Map<String, Long> MODEL_COOLDOWN_UNTIL = new ConcurrentHashMap<>();
 
     // Cache danh mục sản phẩm tóm tắt để không phải query DB liên tục
     private static String cachedCompactCatalog = "";
@@ -59,9 +82,7 @@ public class GeminiServiceImpl implements IGeminiService {
     }
 
     public GeminiServiceImpl() {
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
-                .build();
+        this.httpClient = SHARED_HTTP_CLIENT;
         this.gson = new Gson();
         this.productService = new ProductServiceImpl();
     }
@@ -168,28 +189,16 @@ public class GeminiServiceImpl implements IGeminiService {
 
             root.add("contents", contents);
 
-            // Cấu hình sinh câu trả lời
+            // Cấu hình sinh câu trả lời (Giới hạn maxOutputTokens = 450 cho chat ngắn dưới 120 từ để chống tràn token)
             JsonObject genConfig = new JsonObject();
-            genConfig.addProperty("maxOutputTokens", GeminiConfigUtil.getMaxOutputTokens());
+            genConfig.addProperty("maxOutputTokens", Math.min(450, GeminiConfigUtil.getMaxOutputTokens()));
             genConfig.addProperty("temperature", GeminiConfigUtil.getTemperature());
             root.add("generationConfig", genConfig);
 
-            // 4. Gửi HTTP POST tới Gemini REST API
+            // 4. Gửi HTTP POST tới Gemini REST API (tự động fallback model khi 503/quá tải)
             String requestBody = gson.toJson(root);
-            String apiUrl = GeminiConfigUtil.getApiUrl();
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(apiUrl))
-                    .header("Content-Type", "application/json; charset=UTF-8")
-                    .timeout(Duration.ofSeconds(15))
-                    .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-
-            if (response.statusCode() == 200) {
-                AICircuitBreaker.getInstance().recordSuccess();
-                String responseBody = response.body();
+            String responseBody = sendGeminiPostWithFallback(requestBody, 8, "GeminiService");
+            if (responseBody != null) {
                 String aiText = parseGeminiText(responseBody);
                 if (aiText != null && !aiText.trim().isEmpty()) {
                     // Lưu vào cache nếu không có lịch sử hội thoại
@@ -198,17 +207,117 @@ public class GeminiServiceImpl implements IGeminiService {
                     }
                     return aiText;
                 }
-            } else {
-                AICircuitBreaker.getInstance().recordFailure(response.statusCode(), "HTTP " + response.statusCode());
-                System.err.println("[GeminiService] API Error: HTTP " + response.statusCode() + " - " + response.body());
             }
         } catch (Exception e) {
-            AICircuitBreaker.getInstance().recordFailure(500, e.getMessage());
             System.err.println("[GeminiService] Call failed: " + e.getMessage());
         }
 
         // Fallback khi gặp lỗi kết nối hoặc rate limit
         return "Dạ hiện tại em đang bận xử lý nhiều yêu cầu một chút 🍎. Bạn có thể bấm vào các nút gợi ý nhanh ở trên như **Mặt hàng đang giảm giá**, **Sản phẩm bán chạy** hoặc thử gửi lại câu hỏi sau vài giây nhé!";
+    }
+
+    /**
+     * Gửi HTTP POST tới Gemini REST API với cơ chế:
+     * 1. Xoay vòng API Key (Multi-Key Pool) và tạm ngưng key bị 429 Quota Exceeded.
+     * 2. Bỏ qua hoàn toàn các model đang trong thời gian Cooldown (như gemini-3.8-flash khi bị 503/Timeout),
+     *    tuyệt đối KHÔNG gọi lại model vừa lỗi để tránh treo thread và spam log timeout.
+     * 3. Giới hạn tối đa 2 lần thử model trên mỗi request để phản hồi nhanh (Fast-Fallback).
+     */
+    private String sendGeminiPostWithFallback(String requestBody, int perAttemptTimeoutSec, String logPrefix) {
+        if (!AICircuitBreaker.getInstance().allowRequest()) {
+            return null;
+        }
+
+        List<String> candidates = GeminiConfigUtil.getCandidateModels();
+        long now = System.currentTimeMillis();
+        int lastStatus = 503;
+        String lastError = "All Gemini models unavailable";
+
+        // Chỉ lấy các model KHÔNG nằm trong cooldown
+        List<String> orderedAttempts = new ArrayList<>();
+        String earliestRecoveringModel = null;
+        long earliestCooldownUntil = Long.MAX_VALUE;
+
+        for (String m : candidates) {
+            Long until = MODEL_COOLDOWN_UNTIL.get(m);
+            if (until != null && until > now) {
+                if (until < earliestCooldownUntil) {
+                    earliestCooldownUntil = until;
+                    earliestRecoveringModel = m;
+                }
+            } else {
+                orderedAttempts.add(m);
+            }
+        }
+
+        // Nếu toàn bộ model đều đang trong cooldown, chỉ thử đúng 1 model sắp hết cooldown sớm nhất
+        if (orderedAttempts.isEmpty() && earliestRecoveringModel != null) {
+            orderedAttempts.add(earliestRecoveringModel);
+        }
+
+        int attemptTimeout = Math.max(5, Math.min(perAttemptTimeoutSec, 12));
+        int attemptsMade = 0;
+
+        for (String modelName : orderedAttempts) {
+            if (attemptsMade >= MAX_ATTEMPTS_PER_REQUEST) {
+                break;
+            }
+            attemptsMade++;
+
+            String activeKey = GeminiConfigUtil.getApiKey();
+            if (activeKey == null || activeKey.trim().isEmpty()) {
+                return null;
+            }
+
+            try {
+                HttpRequest request = HttpRequest.newBuilder()
+                        .uri(URI.create(GeminiConfigUtil.getApiUrl(modelName, activeKey)))
+                        .header("Content-Type", "application/json; charset=UTF-8")
+                        .timeout(Duration.ofSeconds(attemptTimeout))
+                        .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))
+                        .build();
+
+                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                int status = response.statusCode();
+                if (status == 200) {
+                    MODEL_COOLDOWN_UNTIL.remove(modelName);
+                    GeminiConfigUtil.clearKeyCooldown(activeKey);
+                    AICircuitBreaker.getInstance().recordSuccess();
+                    return response.body();
+                }
+
+                lastStatus = status;
+                lastError = "HTTP " + status;
+
+                if (status == 429 || status == 403) {
+                    // Key hiện tại bị chạm giới hạn token/quota -> Đưa key vào cooldown để xoay sang key tiếp theo
+                    GeminiConfigUtil.markKeyCooldown(activeKey, 60 * 1000L);
+                    MODEL_COOLDOWN_UNTIL.put(modelName, System.currentTimeMillis() + 60 * 1000L);
+                    continue;
+                }
+
+                if (status == 404) {
+                    // Model không tồn tại hoặc chưa mở cho key này -> Cooldown 30 phút để không gọi lại
+                    MODEL_COOLDOWN_UNTIL.put(modelName, System.currentTimeMillis() + MODEL_NOT_FOUND_COOLDOWN_MS);
+                    continue;
+                }
+
+                if (status == 503 || status >= 500) {
+                    // Model quá tải (503) -> Cooldown 5 phút
+                    MODEL_COOLDOWN_UNTIL.put(modelName, System.currentTimeMillis() + MODEL_COOLDOWN_MS);
+                    continue;
+                }
+                break;
+            } catch (Exception e) {
+                lastStatus = 503;
+                lastError = e.getMessage() != null ? e.getMessage() : "request timed out";
+                // Đưa model bị timeout vào cooldown 5 phút để các request sau bỏ qua ngay tức thì
+                MODEL_COOLDOWN_UNTIL.put(modelName, System.currentTimeMillis() + MODEL_COOLDOWN_MS);
+            }
+        }
+
+        AICircuitBreaker.getInstance().recordFailure(lastStatus, lastError);
+        return null;
     }
 
     private String parseGeminiText(String jsonResponse) {
@@ -332,29 +441,40 @@ public class GeminiServiceImpl implements IGeminiService {
             root.add("generationConfig", genConfig);
 
             String requestBody = gson.toJson(root);
-            String apiUrl = GeminiConfigUtil.getApiUrl();
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(apiUrl))
-                    .header("Content-Type", "application/json; charset=UTF-8")
-                    .timeout(Duration.ofSeconds(30))
-                    .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            if (response.statusCode() == 200) {
-                String aiText = parseGeminiText(response.body());
+            String responseBody = sendGeminiPostWithFallback(requestBody, 15, "GeminiService-Executive");
+            if (responseBody != null) {
+                String aiText = parseGeminiText(responseBody);
                 if (aiText != null && !aiText.trim().isEmpty()) {
                     return aiText;
                 }
-            } else {
-                System.err.println("[GeminiService-Executive] API Error: " + response.statusCode() + " - " + response.body());
             }
         } catch (Exception e) {
             System.err.println("[GeminiService-Executive] Exception: " + e.getMessage());
         }
 
-        return "Hiện tại hệ thống phân tích AI đang xử lý lượng dữ liệu lớn. Xin vui lòng thử lại sau giây lát hoặc làm mới kết nối.";
+        return buildFallbackExecutiveSummary(contextData);
+    }
+
+    private String buildFallbackExecutiveSummary(String contextData) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("### 📊 Tóm tắt Vận hành Hệ thống (Chế độ Phân tích Dự phòng)\n\n");
+        sb.append("⚠️ *Các model Gemini từ xa đang quá tải lưu lượng tạm thời, hệ thống tự động tổng hợp nhanh từ dữ liệu thực tế hiện tại:*\n\n");
+        if (contextData != null && !contextData.trim().isEmpty()) {
+            String[] lines = contextData.split("\\r?\\n");
+            int added = 0;
+            for (String line : lines) {
+                String clean = line.trim();
+                if (!clean.isEmpty()) {
+                    sb.append("- ").append(clean).append("\n");
+                    added++;
+                    if (added >= 10) break;
+                }
+            }
+        } else {
+            sb.append("- Hệ thống bán hàng và đối soát đơn hàng vẫn đang hoạt động ổn định.\n");
+        }
+        sb.append("\n💡 **Khuyến nghị nhanh:** Ưu tiên kiểm tra các lô hàng cận hạn tại **Xả kho AI** (`/admin/inventory-agent`), xử lý đơn `PENDING` và đối soát các khoản COD Shipper tại `/admin/delivery-failures`.");
+        return sb.toString();
     }
 
     @Override
@@ -374,7 +494,7 @@ public class GeminiServiceImpl implements IGeminiService {
                 + "\nDanh mục: " + (categoryName != null ? categoryName : "Trái cây tươi")
                 + "\nPhong cách: " + (toneStyle != null && !toneStyle.trim().isEmpty() ? toneStyle : "Hấp dẫn, kích thích vị giác và nêu bật sự tươi ngon");
 
-        String result = executeGeminiRequest(systemInstructionText, userPrompt, 300, 0.6, 15);
+        String result = executeGeminiRequest(systemInstructionText, userPrompt, 180, 0.5, 8);
         if (result != null && !result.trim().isEmpty()) {
             return result.trim().replaceAll("^\"|\"$", "");
         }
@@ -434,7 +554,7 @@ public class GeminiServiceImpl implements IGeminiService {
                 + "\nDanh mục: " + (categoryName != null ? categoryName : "Trái cây tươi")
                 + "\nGiọng văn mong muốn: " + (toneStyle != null && !toneStyle.trim().isEmpty() ? toneStyle : "Chuyên nghiệp, kích thích vị giác và uy tín");
 
-        String result = executeGeminiRequest(systemInstructionText, userPrompt, 1500, 0.5, 25);
+        String result = executeGeminiRequest(systemInstructionText, userPrompt, 950, 0.45, 11);
         if (result != null && !result.trim().isEmpty()) {
             return cleanHtmlOutput(result);
         }
@@ -465,7 +585,7 @@ public class GeminiServiceImpl implements IGeminiService {
         String userPrompt = "Tên sản phẩm: " + (productName != null ? productName : "")
                 + "\nDanh mục: " + (categoryName != null ? categoryName : "Trái cây tươi");
 
-        String result = executeGeminiRequest(systemInstructionText, userPrompt, 800, 0.5, 20);
+        String result = executeGeminiRequest(systemInstructionText, userPrompt, 450, 0.45, 9);
         if (result != null && !result.trim().isEmpty()) {
             return cleanHtmlOutput(result);
         }
@@ -491,7 +611,7 @@ public class GeminiServiceImpl implements IGeminiService {
         String userPrompt = "Tên sản phẩm: " + (productName != null ? productName : "")
                 + "\nDanh mục: " + (categoryName != null ? categoryName : "Trái cây tươi");
 
-        String result = executeGeminiRequest(systemInstructionText, userPrompt, 200, 0.2, 10);
+        String result = executeGeminiRequest(systemInstructionText, userPrompt, 80, 0.2, 6);
         if (result != null && !result.trim().isEmpty()) {
             String jsonClean = cleanHtmlOutput(result).replaceAll("^```json|```$", "").trim();
             try {
@@ -506,59 +626,64 @@ public class GeminiServiceImpl implements IGeminiService {
     }
 
     private String executeGeminiRequest(String systemInstructionText, String userPrompt, int maxTokens, double temperature, int timeoutSeconds) {
-        try {
-            JsonObject root = new JsonObject();
+        String cacheKey = (systemInstructionText != null ? systemInstructionText.length() : 0)
+                + "|" + maxTokens + "|" + (userPrompt != null ? userPrompt.trim() : "");
 
-            JsonObject sysInstruction = new JsonObject();
-            JsonArray sysParts = new JsonArray();
-            JsonObject sysPart = new JsonObject();
-            sysPart.addProperty("text", systemInstructionText);
-            sysParts.add(sysPart);
-            sysInstruction.add("parts", sysParts);
-            root.add("system_instruction", sysInstruction);
+        // 1. Kiểm tra Cache của GeminiService-Product để tiết kiệm token tuyệt đối cho các yêu cầu trùng lặp
+        CachedResponse cached = PRODUCT_AI_CACHE.get(cacheKey);
+        if (cached != null && !cached.isExpired()) {
+            return cached.text;
+        }
 
-            JsonArray contents = new JsonArray();
-            JsonObject currentMsg = new JsonObject();
-            currentMsg.addProperty("role", "user");
-            JsonArray currentParts = new JsonArray();
-            JsonObject currentPart = new JsonObject();
-            currentPart.addProperty("text", userPrompt);
-            currentParts.add(currentPart);
-            currentMsg.add("parts", currentParts);
-            contents.add(currentMsg);
-            root.add("contents", contents);
+        // 2. Chống gọi trùng lặp đồng thời (In-flight deduplication khi bấm đúp hoặc nhiều luồng gọi cùng lúc)
+        Object lock = IN_FLIGHT_LOCKS.computeIfAbsent(cacheKey, k -> new Object());
+        synchronized (lock) {
+            try {
+                CachedResponse doubleCheck = PRODUCT_AI_CACHE.get(cacheKey);
+                if (doubleCheck != null && !doubleCheck.isExpired()) {
+                    return doubleCheck.text;
+                }
 
-            JsonObject genConfig = new JsonObject();
-            genConfig.addProperty("maxOutputTokens", maxTokens);
-            genConfig.addProperty("temperature", temperature);
-            root.add("generationConfig", genConfig);
+                JsonObject root = new JsonObject();
 
-            String requestBody = gson.toJson(root);
-            String apiUrl = GeminiConfigUtil.getApiUrl();
+                JsonObject sysInstruction = new JsonObject();
+                JsonArray sysParts = new JsonArray();
+                JsonObject sysPart = new JsonObject();
+                sysPart.addProperty("text", systemInstructionText);
+                sysParts.add(sysPart);
+                sysInstruction.add("parts", sysParts);
+                root.add("system_instruction", sysInstruction);
 
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(apiUrl))
-                    .header("Content-Type", "application/json; charset=UTF-8")
-                    .timeout(Duration.ofSeconds(timeoutSeconds))
-                    .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))
-                    .build();
+                JsonArray contents = new JsonArray();
+                JsonObject currentMsg = new JsonObject();
+                currentMsg.addProperty("role", "user");
+                JsonArray currentParts = new JsonArray();
+                JsonObject currentPart = new JsonObject();
+                currentPart.addProperty("text", userPrompt);
+                currentParts.add(currentPart);
+                currentMsg.add("parts", currentParts);
+                contents.add(currentMsg);
+                root.add("contents", contents);
 
-            if (!AICircuitBreaker.getInstance().allowRequest()) {
-                System.err.println("[GeminiService-Product] Circuit Breaker OPEN -> skip call");
-                return null;
+                JsonObject genConfig = new JsonObject();
+                genConfig.addProperty("maxOutputTokens", maxTokens);
+                genConfig.addProperty("temperature", temperature);
+                root.add("generationConfig", genConfig);
+
+                String requestBody = gson.toJson(root);
+                String responseBody = sendGeminiPostWithFallback(requestBody, timeoutSeconds, "GeminiService-Product");
+                if (responseBody != null) {
+                    String parsedText = parseGeminiText(responseBody);
+                    if (parsedText != null && !parsedText.trim().isEmpty()) {
+                        PRODUCT_AI_CACHE.put(cacheKey, new CachedResponse(parsedText));
+                        return parsedText;
+                    }
+                }
+            } catch (Exception e) {
+                System.err.println("[GeminiService-Product] Exception: " + e.getMessage());
+            } finally {
+                IN_FLIGHT_LOCKS.remove(cacheKey, lock);
             }
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            if (response.statusCode() == 200) {
-                AICircuitBreaker.getInstance().recordSuccess();
-                return parseGeminiText(response.body());
-            } else {
-                AICircuitBreaker.getInstance().recordFailure(response.statusCode(), "Product API HTTP " + response.statusCode());
-                System.err.println("[GeminiService-Product] API Error: " + response.statusCode() + " - " + response.body());
-            }
-        } catch (Exception e) {
-            AICircuitBreaker.getInstance().recordFailure(500, e.getMessage());
-            System.err.println("[GeminiService-Product] Exception: " + e.getMessage());
         }
         return null;
     }
@@ -582,6 +707,9 @@ public class GeminiServiceImpl implements IGeminiService {
         String safeCustomerName = (customerName != null && !customerName.trim().isEmpty()) ? customerName.trim() : "Quý khách";
         String safeProductName = (productName != null && !productName.trim().isEmpty()) ? productName.trim() : "Sản phẩm";
         String safeComment = (comment != null) ? comment.trim() : "";
+        if (safeComment.length() > 350) {
+            safeComment = safeComment.substring(0, 350) + "...";
+        }
 
         String systemInstructionText = """
                 Bạn là Trưởng bộ phận Chăm Sóc Khách Hàng & Quản Lý Chất Lượng tại Fruitables - Chuỗi cửa hàng hoa quả tươi cao cấp.
@@ -643,7 +771,7 @@ public class GeminiServiceImpl implements IGeminiService {
                 + "\nNội dung đánh giá: " + (safeComment.isEmpty() ? "(Khách không để lại nhận xét)" : safeComment);
 
         try {
-            String result = executeGeminiRequest(systemInstructionText, userPrompt, 600, 0.3, 12);
+            String result = executeGeminiRequest(systemInstructionText, userPrompt, 320, 0.3, 8);
             if (result != null && !result.trim().isEmpty()) {
                 String jsonClean = cleanHtmlOutput(result).replaceAll("^```json|```$", "").trim();
                 JsonObject obj = gson.fromJson(jsonClean, JsonObject.class);
@@ -764,28 +892,14 @@ public class GeminiServiceImpl implements IGeminiService {
             root.add("generationConfig", genConfig);
 
             String requestBody = gson.toJson(root);
-            String apiUrl = GeminiConfigUtil.getApiUrl();
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(apiUrl))
-                    .header("Content-Type", "application/json; charset=UTF-8")
-                    .timeout(Duration.ofSeconds(15))
-                    .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            if (response.statusCode() == 200) {
-                AICircuitBreaker.getInstance().recordSuccess();
-                String aiText = parseGeminiText(response.body());
+            String responseBody = sendGeminiPostWithFallback(requestBody, 15, "GeminiService Vision");
+            if (responseBody != null) {
+                String aiText = parseGeminiText(responseBody);
                 if (aiText != null && !aiText.trim().isEmpty()) {
                     return aiText;
                 }
-            } else {
-                AICircuitBreaker.getInstance().recordFailure(response.statusCode(), "Vision HTTP " + response.statusCode());
-                System.err.println("[GeminiService Vision] Error: HTTP " + response.statusCode() + " - " + response.body());
             }
         } catch (Exception e) {
-            AICircuitBreaker.getInstance().recordFailure(500, e.getMessage());
             System.err.println("[GeminiService Vision] Call failed: " + e.getMessage());
         }
 
@@ -815,7 +929,7 @@ public class GeminiServiceImpl implements IGeminiService {
         String userPrompt = "DỮ LIỆU TỒN KHO THỰC TẾ CẦN PHÂN TÍCH:\n" + inventoryMetricsJson;
 
         try {
-            String raw = executeGeminiRequest(systemInstructionText, userPrompt, 1500, 0.3, 15);
+            String raw = executeGeminiRequest(systemInstructionText, userPrompt, 850, 0.3, 10);
             if (raw != null && !raw.trim().isEmpty()) {
                 String jsonClean = cleanHtmlOutput(raw).replaceAll("^```json|```$", "").trim();
                 JsonArray arr = gson.fromJson(jsonClean, JsonArray.class);
@@ -848,6 +962,8 @@ public class GeminiServiceImpl implements IGeminiService {
     @Override
     public void clearCache() {
         RESPONSE_CACHE.clear();
+        PRODUCT_AI_CACHE.clear();
+        MODEL_COOLDOWN_UNTIL.clear();
         cachedCompactCatalog = "";
         catalogLastUpdated = 0;
     }

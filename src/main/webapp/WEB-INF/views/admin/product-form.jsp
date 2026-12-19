@@ -91,6 +91,44 @@
                         </div>
                     </div>
 
+                    <!-- Card 1b: Nguồn gốc & Chứng nhận xuất xứ -->
+                    <div class="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant p-6">
+                        <h2 class="text-lg font-label-bold mb-4 border-b border-surface-variant pb-2 text-emerald-700 flex items-center gap-2">
+                            <span class="material-symbols-outlined text-[20px]">verified_user</span>
+                            Nguồn gốc & Chứng nhận xuất xứ
+                        </h2>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block font-label-bold text-sm mb-1">Xuất xứ / Vùng trồng</label>
+                                <input type="text" name="origin" value="<c:out value='${product != null ? product.origin : ""}'/>" placeholder="VD: Đà Lạt, Lâm Đồng (Việt Nam) hoặc New Zealand"
+                                       class="w-full border border-outline-variant px-4 py-2.5 rounded-lg focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors bg-surface text-sm">
+                            </div>
+                            <div>
+                                <label class="block font-label-bold text-sm mb-1">Nhà vườn / Đơn vị sản xuất</label>
+                                <input type="text" name="farmName" value="<c:out value='${product != null ? product.farmName : ""}'/>" placeholder="VD: Nông trại Đà Lạt GAP / T&G Global"
+                                       class="w-full border border-outline-variant px-4 py-2.5 rounded-lg focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors bg-surface text-sm">
+                            </div>
+                            <div>
+                                <label class="block font-label-bold text-sm mb-1">Chứng nhận chất lượng</label>
+                                <input type="text" name="certification" list="certOptions" value="<c:out value='${product != null ? product.certification : ""}'/>" placeholder="VD: VietGAP, GlobalGAP, USDA Organic, OCOP 4 Sao..."
+                                       class="w-full border border-outline-variant px-4 py-2.5 rounded-lg focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors bg-surface text-sm">
+                                <datalist id="certOptions">
+                                    <option value="VietGAP">
+                                    <option value="GlobalGAP">
+                                    <option value="USDA Organic">
+                                    <option value="OCOP 4 Sao / VietGAP">
+                                    <option value="Hữu cơ / VietGAP">
+                                    <option value="ATVSTP / HACCP">
+                                </datalist>
+                            </div>
+                            <div>
+                                <label class="block font-label-bold text-sm mb-1">Quy trình thu hoạch / Nhập khẩu</label>
+                                <input type="text" name="harvestInfo" value="<c:out value='${product != null ? product.harvestInfo : ""}'/>" placeholder="VD: Hái tươi trong ngày / Nhập khẩu đường hàng không 48h"
+                                       class="w-full border border-outline-variant px-4 py-2.5 rounded-lg focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors bg-surface text-sm">
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Card 2: Nội dung chi tiết (CKEditor) -->
                     <div class="bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant p-6">
                         <div class="flex items-center justify-between mb-3 border-b border-surface-variant pb-2">
@@ -184,9 +222,20 @@
                             <div>
                                 <label class="block font-label-bold text-sm mb-1">Danh mục <span class="text-error">*</span></label>
                                 <select name="categoryId" class="w-full border border-outline-variant px-4 py-2.5 rounded-lg focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary bg-surface">
-                                    <option value="1" ${product != null && product.categoryId == 1 ? 'selected' : ''}>Trái cây nhập khẩu</option>
-                                    <option value="2" ${product != null && product.categoryId == 2 ? 'selected' : ''}>Trái cây nội địa</option>
-                                    <option value="3" ${product != null && product.categoryId == 3 ? 'selected' : ''}>Rau xanh</option>
+                                    <c:choose>
+                                        <c:when test="${not empty categories}">
+                                            <c:forEach var="cat" items="${categories}">
+                                                <option value="${cat.id}" ${product != null && product.categoryId == cat.id ? 'selected' : ''}>
+                                                    <c:out value="${cat.name}"/>
+                                                </option>
+                                            </c:forEach>
+                                        </c:when>
+                                        <c:otherwise>
+                                            <option value="1" ${product != null && product.categoryId == 1 ? 'selected' : ''}>Trái cây nhập khẩu</option>
+                                            <option value="2" ${product != null && product.categoryId == 2 ? 'selected' : ''}>Trái cây nội địa</option>
+                                            <option value="3" ${product != null && product.categoryId == 3 ? 'selected' : ''}>Rau xanh</option>
+                                        </c:otherwise>
+                                    </c:choose>
                                 </select>
                             </div>
                             <div class="flex items-center gap-3 pt-2">

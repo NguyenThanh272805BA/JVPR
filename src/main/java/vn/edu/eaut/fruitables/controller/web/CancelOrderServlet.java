@@ -28,13 +28,31 @@ public class CancelOrderServlet extends HttpServlet {
 
         String orderIdStr = request.getParameter("orderId");
         String reason = request.getParameter("reason");
+        String customReason = request.getParameter("customReason");
         String from = request.getParameter("from"); // "history" or "tracking"
         String phone = request.getParameter("phone");
         String orderCode = request.getParameter("orderCode");
 
+        String finalReason = ("OTHER".equalsIgnoreCase(reason) || reason == null || reason.trim().isEmpty())
+                ? (customReason != null ? customReason.trim() : "")
+                : reason.trim();
+
         if (orderIdStr == null || orderIdStr.trim().isEmpty()) {
             response.sendRedirect(request.getContextPath() + "/order-history");
             return;
+        }
+
+        if (finalReason.isEmpty()) {
+            session.setAttribute("ORDER_MESSAGE_ERROR", "Vui lòng chọn hoặc nhập lý do hủy đơn hàng.");
+            if ("tracking".equals(from)) {
+                response.sendRedirect(request.getContextPath() + "/guest-tracking");
+            } else {
+                response.sendRedirect(request.getContextPath() + "/order-history");
+            }
+            return;
+        }
+        if (finalReason.length() > 500) {
+            finalReason = finalReason.substring(0, 500);
         }
 
         try {
@@ -59,7 +77,7 @@ public class CancelOrderServlet extends HttpServlet {
                 }
 
                 if (authorized) {
-                    boolean success = orderService.cancelOrderAndRestoreStock(orderId);
+                    boolean success = orderService.cancelOrderAndRestoreStock(orderId, finalReason);
                     if (success) {
                         session.setAttribute("ORDER_MESSAGE_SUCCESS", "Hủy đơn hàng thành công! Số lượng sản phẩm đã được hoàn trả lại vào kho.");
                     } else {

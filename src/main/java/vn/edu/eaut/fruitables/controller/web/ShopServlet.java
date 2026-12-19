@@ -36,6 +36,7 @@ public class ShopServlet extends HttpServlet {
         String sortOption = request.getParameter("sort");
         String minPriceParam = request.getParameter("minPrice");
         String maxPriceParam = request.getParameter("maxPrice");
+        String originFilter = request.getParameter("origin");
 
         Integer categoryId = null;
         if (categoryParam != null && !categoryParam.trim().isEmpty()) {
@@ -64,13 +65,14 @@ public class ShopServlet extends HttpServlet {
             }
         }
 
-        // 2. Gọi DB thông qua bộ lọc động (Lọc đa chiều theo từ khóa, danh mục, khoảng giá, sắp xếp)
-        List<ProductModel> products = productService.filterProducts(keyword, categoryId, sortOption, minPrice, maxPrice);
+        // 2. Gọi DB thông qua bộ lọc động (Lọc đa chiều theo từ khóa, danh mục, khoảng giá, nguồn gốc, sắp xếp)
+        List<ProductModel> products = productService.filterProducts(keyword, categoryId, sortOption, minPrice, maxPrice, originFilter);
 
         boolean hasFilter = (keyword != null && !keyword.trim().isEmpty())
                 || categoryId != null
                 || minPrice != null
-                || maxPrice != null;
+                || maxPrice != null
+                || (originFilter != null && !originFilter.trim().isEmpty());
 
         // 3. TÍCH HỢP MOCK DATA: Chỉ khi CSDL hoàn toàn trống VÀ người dùng không áp dụng bộ lọc nào
         if (!hasFilter && (products == null || products.isEmpty())) {
@@ -154,6 +156,7 @@ public class ShopServlet extends HttpServlet {
         request.setAttribute("selectedSort", sortOption);
         request.setAttribute("selectedMinPrice", minPrice);
         request.setAttribute("selectedMaxPrice", maxPrice);
+        request.setAttribute("selectedOrigin", originFilter != null ? originFilter : "");
 
         request.getRequestDispatcher("/WEB-INF/views/web/shop.jsp").forward(request, response);
     }

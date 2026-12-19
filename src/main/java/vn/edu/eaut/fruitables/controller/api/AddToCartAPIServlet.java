@@ -47,14 +47,12 @@ public class AddToCartAPIServlet extends HttpServlet {
 
             // Truy vấn sản phẩm
             ProductModel product = productService.findById(productId);
-            if (product != null) {
+            if (product != null && Boolean.TRUE.equals(product.getStatus())) {
                 // Kiểm tra tình trạng tồn kho
                 if (product.getStock() != null && product.getStock() <= 0) {
                     jsonResponse.addProperty("status", "out_of_stock");
                     jsonResponse.addProperty("message", "Sản phẩm " + product.getName() + " hiện đã hết hàng!");
                     jsonResponse.addProperty("redirectUrl", request.getContextPath() + "/shop");
-                    out.print(jsonResponse.toString());
-                    out.flush();
                     return;
                 }
 
@@ -73,8 +71,6 @@ public class AddToCartAPIServlet extends HttpServlet {
                 if (currentQtyInCart + qtyToAdd > maxStock) {
                     jsonResponse.addProperty("status", "limit_reached");
                     jsonResponse.addProperty("message", "Kho chỉ còn " + maxStock + " sản phẩm. Bạn đã có " + currentQtyInCart + " sản phẩm trong giỏ hàng.");
-                    out.print(jsonResponse.toString());
-                    out.flush();
                     return;
                 }
 
@@ -84,6 +80,8 @@ public class AddToCartAPIServlet extends HttpServlet {
                 if (cart.containsKey(productId)) {
                     // Đã có -> Tăng số lượng
                     CartItemDTO existingItem = cart.get(productId);
+                    existingItem.setOrigin(product.getOrigin());
+                    existingItem.setCertification(product.getCertification());
                     existingItem.setQuantity(existingItem.getQuantity() + qtyToAdd);
                 } else {
                     // Chưa có -> Tạo mới
@@ -98,6 +96,8 @@ public class AddToCartAPIServlet extends HttpServlet {
                             product.getStorageType() != null ? product.getStorageType() : "NORMAL",
                             Boolean.TRUE.equals(product.getIsFreeShipping())
                     );
+                    newItem.setOrigin(product.getOrigin());
+                    newItem.setCertification(product.getCertification());
                     cart.put(productId, newItem);
                 }
 

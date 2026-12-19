@@ -2,10 +2,13 @@ package vn.edu.eaut.fruitables.controller.api;
 
 import com.google.gson.Gson;
 import vn.edu.eaut.fruitables.dao.IDashboardDAO;
+import vn.edu.eaut.fruitables.dao.IShipperDAO;
 import vn.edu.eaut.fruitables.dao.IShipperDeliveryDAO;
 import vn.edu.eaut.fruitables.dao.impl.DashboardDAOImpl;
+import vn.edu.eaut.fruitables.dao.impl.ShipperDAOImpl;
 import vn.edu.eaut.fruitables.dao.impl.ShipperDeliveryDAOImpl;
 import vn.edu.eaut.fruitables.model.entity.ProductModel;
+import vn.edu.eaut.fruitables.model.entity.ShipperModel;
 
 import vn.edu.eaut.fruitables.model.entity.UserModel;
 
@@ -38,6 +41,7 @@ public class ChartDataAPIServlet extends HttpServlet {
 
     private final IDashboardDAO dashboardDAO = new DashboardDAOImpl();
     private final IShipperDeliveryDAO shipperDeliveryDAO = new ShipperDeliveryDAOImpl();
+    private final IShipperDAO shipperDAO = new ShipperDAOImpl();
     private final Gson gson = new Gson();
 
     @Override
@@ -45,10 +49,15 @@ public class ChartDataAPIServlet extends HttpServlet {
         response.setContentType("application/json; charset=UTF-8");
         response.setCharacterEncoding("UTF-8");
 
-        // BẢO MẬT & PHÂN QUYỀN: Chỉ cho phép Super Admin (1) hoặc Sale/Employee (2) truy cập dữ liệu tài chính
+        String servletPath = request.getServletPath();
+        // BẢO MẬT & PHÂN QUYỀN: Admin (1) / Sale (2) xem toàn bộ; Shipper (4) chỉ được xem /api/shipper-failure-stats của chính mình
         HttpSession session = request.getSession(false);
         UserModel currentUser = (session != null) ? (UserModel) session.getAttribute("USERMODEL") : null;
-        if (currentUser == null || currentUser.getRoleId() == null || (currentUser.getRoleId() != 1 && currentUser.getRoleId() != 2)) {
+        boolean isAdminOrSale = currentUser != null && currentUser.getRoleId() != null && (currentUser.getRoleId() == 1 || currentUser.getRoleId() == 2);
+        boolean isShipperAllowed = currentUser != null && currentUser.getRoleId() != null && currentUser.getRoleId() == 4
+                && "/api/shipper-failure-stats".equals(servletPath);
+
+        if (!isAdminOrSale && !isShipperAllowed) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             Map<String, Object> err = new HashMap<>();
             err.put("success", false);
@@ -57,7 +66,6 @@ public class ChartDataAPIServlet extends HttpServlet {
             return;
         }
 
-        String servletPath = request.getServletPath();
         String startDate = request.getParameter("startDate");
         String endDate = request.getParameter("endDate");
         String filter = request.getParameter("filter");
@@ -126,10 +134,17 @@ public class ChartDataAPIServlet extends HttpServlet {
 
         } else if ("/api/shipper-failure-stats".equals(servletPath)) {
             Long shipperId = null;
-            try {
-                String sIdStr = request.getParameter("shipperId");
-                if (sIdStr != null && !sIdStr.isEmpty()) shipperId = Long.parseLong(sIdStr);
-            } catch (Exception ignored) {}
+            if (isShipperAllowed) {
+                ShipperModel ownShipper = shipperDAO.findByUserId(currentUser.getId());
+                shipperId = (ownShipper != null) ? ownShipper.getId() : -1L;
+            } else {
+                try {
+                    String sIdStr = request.getParameter("shipperId");
+                    if (sIdStr != null && !sIdStr.isEmpty() && !"ALL".equalsIgnoreCase(sIdStr)) {
+                        shipperId = Long.parseLong(sIdStr);
+                    }
+                } catch (Exception ignored) {}
+            }
 
             Map<String, Object> result = new HashMap<>();
             result.put("stats", shipperDeliveryDAO.getFailedDeliveryStats(shipperId, startDate, endDate));

@@ -205,10 +205,10 @@
     <jsp:useBean id="nowDate" class="java.util.Date" />
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
       <c:forEach var="coupon" items="${coupons}">
-        <c:set var="diffMs" value="${coupon.endDate.time - nowDate.time}" />
+        <c:set var="diffMs" value="${coupon.endDate != null ? (coupon.endDate.time - nowDate.time) : 864000000}" />
         <c:set var="diffHours" value="${diffMs / 3600000}" />
-        <c:set var="isExpired" value="${diffMs <= 0}" />
-        <c:set var="isExpiringSoon" value="${diffMs > 0 && diffHours <= 48}" />
+        <c:set var="isExpired" value="${coupon.endDate != null && diffMs <= 0}" />
+        <c:set var="isExpiringSoon" value="${coupon.endDate != null && diffMs > 0 && diffHours <= 48}" />
 
         <div class="group bg-white/90 backdrop-blur-sm rounded-2xl shadow-[0_4px_20px_rgba(0,0,0,0.03)] border ${isExpired ? 'border-slate-300 opacity-65 grayscale-[25%]' : (isExpiringSoon ? 'border-amber-400 shadow-[0_8px_25px_rgba(245,158,11,0.18)]' : 'border-slate-200/90 hover:border-primary/50 hover:shadow-[0_12px_30px_rgba(129,196,8,0.14)]')} hover:-translate-y-1 transition-all duration-300 flex flex-col relative overflow-hidden">
           <!-- Dải ruy băng góc trái -->
@@ -225,6 +225,7 @@
                 <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 bg-slate-100 text-slate-700 rounded-md">
                   <c:choose>
                     <c:when test="${coupon.discountType == 'FIXED'}">Tiền mặt</c:when>
+                    <c:when test="${coupon.discountType == 'FREESHIP'}">Miễn phí ship</c:when>
                     <c:otherwise>Theo %</c:otherwise>
                   </c:choose>
                 </span>
@@ -237,7 +238,7 @@
                   </c:when>
                   <c:otherwise>
                     <c:choose>
-                      <c:when test="${coupon.targetAudience == 'GMAIL'}">
+                      <c:when test="${coupon.targetAudience == 'GOOGLE_ONLY' || coupon.targetAudience == 'GMAIL'}">
                         <span class="text-[11px] font-bold px-2.5 py-1 bg-rose-50 text-rose-600 rounded-md border border-rose-100">Dành riêng Gmail</span>
                       </c:when>
                       <c:when test="${coupon.targetAudience == 'REGULAR'}">
@@ -280,6 +281,9 @@
                 <c:choose>
                   <c:when test="${coupon.discountType == 'FIXED'}">
                     -<fmt:formatNumber value="${coupon.discountValue}" type="number" groupingUsed="true"/> ₫
+                  </c:when>
+                  <c:when test="${coupon.discountType == 'FREESHIP'}">
+                    Freeship -<fmt:formatNumber value="${coupon.discountValue}" type="number" groupingUsed="true"/> ₫
                   </c:when>
                   <c:otherwise>
                     -<c:out value="${coupon.discountValue}"/>%

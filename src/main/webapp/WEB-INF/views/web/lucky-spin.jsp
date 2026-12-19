@@ -747,10 +747,13 @@
             function animateSpin(targetDegree, onComplete) {
                 startLedChase();
                 const startRotation = currentRotation;
-                const totalDegree = targetDegree;
+                const startMod = ((startRotation % 360) + 360) % 360;
+                const targetMod = ((targetDegree % 360) + 360) % 360;
+                const deltaToTarget = ((targetMod - startMod) % 360 + 360) % 360;
+                const totalDegree = 5 * 360 + deltaToTarget;
                 const duration = 4800; // 4.8 giây xoay mượt mà
                 const startTime = performance.now();
-                let lastTickAngle = 0;
+                let lastTickAngle = startRotation;
 
                 function step(now) {
                     const elapsed = now - startTime;

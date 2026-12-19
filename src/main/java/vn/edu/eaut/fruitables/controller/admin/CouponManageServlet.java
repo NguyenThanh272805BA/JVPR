@@ -61,8 +61,19 @@ public class CouponManageServlet extends HttpServlet {
             Timestamp endDate = Timestamp.valueOf(eDate);
 
             // Đóng gói Model
+            String normalizedCode = (code != null) ? code.toUpperCase().trim() : "";
+            if (normalizedCode.isEmpty() || !endDate.after(startDate) || discountValue <= 0
+                    || ("PERCENT".equalsIgnoreCase(discountType) && discountValue > 100)) {
+                response.sendRedirect(request.getContextPath() + "/admin/coupons?message=InvalidData");
+                return;
+            }
+            if (couponService.findByCode(normalizedCode) != null) {
+                response.sendRedirect(request.getContextPath() + "/admin/coupons?message=DuplicateCode");
+                return;
+            }
+
             CouponModel coupon = new CouponModel();
-            coupon.setCode(code.toUpperCase().trim()); // Ép mã tự động viết hoa
+            coupon.setCode(normalizedCode); // Ép mã tự động viết hoa
             coupon.setDiscountType(discountType);
             coupon.setDiscountValue(discountValue);
             coupon.setMinOrderValue(minOrderValue);
@@ -81,11 +92,10 @@ public class CouponManageServlet extends HttpServlet {
             couponService.save(coupon);
 
             // Xong việc thì Reset về trang danh sách
-            response.sendRedirect(request.getContextPath() + "/admin/coupons");
+            response.sendRedirect(request.getContextPath() + "/admin/coupons?message=AddSuccess");
         } catch (Exception e) {
             e.printStackTrace();
-            // Báo lỗi (Thực tế nên truyền params error)
-            response.sendRedirect(request.getContextPath() + "/admin/coupons");
+            response.sendRedirect(request.getContextPath() + "/admin/coupons?message=Error");
         }
     }
 }

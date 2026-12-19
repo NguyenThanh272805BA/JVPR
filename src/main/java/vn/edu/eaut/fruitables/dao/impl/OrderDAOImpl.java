@@ -58,14 +58,47 @@ public class OrderDAOImpl extends AbstractDAO<OrderModel> implements IOrderDAO {
     @Override
     public List<OrderModel> findAll() {
         String sql = "SELECT * FROM orders ORDER BY id DESC";
-        return query(sql, new OrderMapper());
+        List<OrderModel> orders = query(sql, new OrderMapper());
+        if (orders != null) {
+            for (OrderModel o : orders) populateShipper(o);
+        }
+        return orders;
     }
 
     @Override
     public void populateShipper(OrderModel order) {
-        if (order != null && order.getShipperId() != null) {
+        if (order == null) return;
+        if (order.getShipperId() != null && order.getShipperId() > 0) {
             ShipperDAOImpl shipperDAO = new ShipperDAOImpl();
             order.setShipper(shipperDAO.findById(order.getShipperId()));
+        } else if (order.isThirdPartyCarrier()) {
+            vn.edu.eaut.fruitables.model.entity.ShipperModel carrier = new vn.edu.eaut.fruitables.model.entity.ShipperModel();
+            carrier.setId(0L);
+            String tn = order.getTrackingNumber().toUpperCase();
+            if (tn.startsWith("GHTK-")) {
+                carrier.setFullName("ĐVVC thứ 3: Giao Hàng Tiết Kiệm (GHTK)");
+                carrier.setPhone("1900 6092");
+                carrier.setVehiclePlate("Xe tải lạnh GHTK");
+            } else if (tn.startsWith("GHN-")) {
+                carrier.setFullName("ĐVVC thứ 3: Giao Hàng Nhanh (GHN)");
+                carrier.setPhone("1900 636677");
+                carrier.setVehiclePlate("Xe tải lạnh GHN");
+            } else if (tn.startsWith("VTP-")) {
+                carrier.setFullName("ĐVVC thứ 3: Viettel Post Cold-Chain");
+                carrier.setPhone("1900 8095");
+                carrier.setVehiclePlate("Xe tải lạnh ViettelPost");
+            } else if (tn.startsWith("JNT-")) {
+                carrier.setFullName("ĐVVC thứ 3: J&T Express Fresh");
+                carrier.setPhone("1900 1088");
+                carrier.setVehiclePlate("Xe tải lạnh J&T Express");
+            } else {
+                carrier.setFullName("ĐVVC thứ 3: Đối tác Vận chuyển Liên tỉnh");
+                carrier.setPhone("1900 636677");
+                carrier.setVehiclePlate("Xe tải lạnh 3PL");
+            }
+            carrier.setAvatarUrl("https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=150");
+            carrier.setStatus("BUSY");
+            order.setShipper(carrier);
         }
     }
 
@@ -135,6 +168,27 @@ public class OrderDAOImpl extends AbstractDAO<OrderModel> implements IOrderDAO {
         return new ArrayList<>();
     }
 
+    private static volatile boolean cancelReasonColumnVerified = false;
+
+    private static void ensureCancelReasonColumn(Connection conn) {
+        if (cancelReasonColumnVerified) return;
+        synchronized (OrderDAOImpl.class) {
+            if (cancelReasonColumnVerified) return;
+            try (PreparedStatement ps = conn.prepareStatement("SHOW COLUMNS FROM orders LIKE 'cancel_reason'");
+                 ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    try (PreparedStatement alter = conn.prepareStatement(
+                            "ALTER TABLE orders ADD COLUMN cancel_reason VARCHAR(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL AFTER failed_reason")) {
+                        alter.executeUpdate();
+                    }
+                }
+                cancelReasonColumnVerified = true;
+            } catch (Exception ignored) {
+                cancelReasonColumnVerified = true;
+            }
+        }
+    }
+
     @Override
     public void updateOrderStatus(Long orderId, String status) {
         updateStatusAndRestoreStock(orderId, status);
@@ -142,6 +196,11 @@ public class OrderDAOImpl extends AbstractDAO<OrderModel> implements IOrderDAO {
 
     @Override
     public boolean updateStatusAndRestoreStock(Long orderId, String newStatus) {
+        return updateStatusAndRestoreStock(orderId, newStatus, null);
+    }
+
+    @Override
+    public boolean updateStatusAndRestoreStock(Long orderId, String newStatus, String cancelReason) {
         Connection conn = null;
         PreparedStatement psCheck = null;
         PreparedStatement psOrder = null;
@@ -149,6 +208,7 @@ public class OrderDAOImpl extends AbstractDAO<OrderModel> implements IOrderDAO {
         ResultSet rsCheck = null;
         try {
             conn = DBConnectionUtil.getConnection();
+            ensureCancelReasonColumn(conn);
             conn.setAutoCommit(false);
 
             // 1. Khóa và kiểm tra trạng thái hiện tại của đơn hàng
@@ -229,15 +289,23 @@ public class OrderDAOImpl extends AbstractDAO<OrderModel> implements IOrderDAO {
             }
 
             // 3. Cập nhật trạng thái mới cho đơn hàng (Nếu giao xong hoặc hoàn tất thì tự động cập nhật thanh toán là PAID)
-            String updateOrderSql;
+            String trimmedReason = (cancelReason != null && !cancelReason.trim().isEmpty())
+                    ? cancelReason.trim().substring(0, Math.min(cancelReason.trim().length(), 500))
+                    : null;
             if ("DELIVERED".equalsIgnoreCase(newStatus) || "COMPLETED".equalsIgnoreCase(newStatus)) {
-                updateOrderSql = "UPDATE orders SET status = ?, payment_status = 'PAID' WHERE id = ?";
+                psOrder = conn.prepareStatement("UPDATE orders SET status = ?, payment_status = 'PAID' WHERE id = ?");
+                psOrder.setString(1, newStatus);
+                psOrder.setLong(2, orderId);
+            } else if ("CANCELLED".equalsIgnoreCase(newStatus) && trimmedReason != null) {
+                psOrder = conn.prepareStatement("UPDATE orders SET status = ?, cancel_reason = ? WHERE id = ?");
+                psOrder.setString(1, newStatus);
+                psOrder.setString(2, trimmedReason);
+                psOrder.setLong(3, orderId);
             } else {
-                updateOrderSql = "UPDATE orders SET status = ? WHERE id = ?";
+                psOrder = conn.prepareStatement("UPDATE orders SET status = ? WHERE id = ?");
+                psOrder.setString(1, newStatus);
+                psOrder.setLong(2, orderId);
             }
-            psOrder = conn.prepareStatement(updateOrderSql);
-            psOrder.setString(1, newStatus);
-            psOrder.setLong(2, orderId);
             psOrder.executeUpdate();
 
             // 4. Nếu đơn hoàn tất/kết thúc giao, giải phóng trạng thái Shipper về AVAILABLE
@@ -339,7 +407,12 @@ public class OrderDAOImpl extends AbstractDAO<OrderModel> implements IOrderDAO {
 
     @Override
     public boolean cancelOrderAndRestoreStock(Long orderId) {
-        return updateStatusAndRestoreStock(orderId, "CANCELLED");
+        return updateStatusAndRestoreStock(orderId, "CANCELLED", null);
+    }
+
+    @Override
+    public boolean cancelOrderAndRestoreStock(Long orderId, String cancelReason) {
+        return updateStatusAndRestoreStock(orderId, "CANCELLED", cancelReason);
     }
 
     @Override
@@ -371,7 +444,11 @@ public class OrderDAOImpl extends AbstractDAO<OrderModel> implements IOrderDAO {
         }
 
         sql.append("ORDER BY id DESC");
-        return query(sql.toString(), new OrderMapper(), params.toArray());
+        List<OrderModel> orders = query(sql.toString(), new OrderMapper(), params.toArray());
+        if (orders != null) {
+            for (OrderModel o : orders) populateShipper(o);
+        }
+        return orders;
     }
 
     @Override
@@ -408,6 +485,48 @@ public class OrderDAOImpl extends AbstractDAO<OrderModel> implements IOrderDAO {
             try {
                 if (psOrder != null) psOrder.close();
                 if (psShipper != null) psShipper.close();
+                if (conn != null) {
+                    conn.setAutoCommit(true);
+                    conn.close();
+                }
+            } catch (SQLException ignored) {}
+        }
+    }
+
+    @Override
+    public boolean assignThirdPartyCarrier(Long orderId, String trackingNumber, String estimatedDeliveryTime) {
+        Connection conn = null;
+        PreparedStatement psRelease = null;
+        PreparedStatement psOrder = null;
+        try {
+            conn = DBConnectionUtil.getConnection();
+            conn.setAutoCommit(false);
+
+            // Giải phóng shipper nội bộ cũ (nếu trước đó đã gán nhầm)
+            String releaseSql = "UPDATE shippers SET status = 'AVAILABLE' WHERE id = (SELECT shipper_id FROM orders WHERE id = ?)";
+            psRelease = conn.prepareStatement(releaseSql);
+            psRelease.setLong(1, orderId);
+            psRelease.executeUpdate();
+
+            String sqlOrder = "UPDATE orders SET shipper_id = NULL, tracking_number = ?, estimated_delivery_time = ?, status = 'SHIPPING' WHERE id = ?";
+            psOrder = conn.prepareStatement(sqlOrder);
+            psOrder.setString(1, trackingNumber);
+            psOrder.setString(2, estimatedDeliveryTime);
+            psOrder.setLong(3, orderId);
+            psOrder.executeUpdate();
+
+            conn.commit();
+            return true;
+        } catch (SQLException e) {
+            if (conn != null) {
+                try { conn.rollback(); } catch (SQLException ignored) {}
+            }
+            e.printStackTrace();
+            return false;
+        } finally {
+            try {
+                if (psRelease != null) psRelease.close();
+                if (psOrder != null) psOrder.close();
                 if (conn != null) {
                     conn.setAutoCommit(true);
                     conn.close();

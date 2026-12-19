@@ -34,13 +34,20 @@
   <div class="flex-1 overflow-y-auto p-6 md:p-8 space-y-6">
     <div class="flex justify-between items-center flex-wrap gap-4">
       <div>
-        <p class="text-xs text-on-surface-variant">Cam kết hoa quả tươi ngon: Xử lý đền bù Voucher 100% hoặc đổi trả hỏa tốc trong 2 giờ</p>
+        <p class="text-xs text-on-surface-variant">Cam kết hoa quả tươi ngon: Tự động gửi tin nhắn phản hồi từ CSKH vào Live Chat của khách hàng khi tiếp nhận &amp; khi xét duyệt (Duyệt / Từ chối)</p>
       </div>
       <div class="text-xs text-on-surface-variant bg-surface-container-lowest px-4 py-2 rounded-xl border border-outline-variant shadow-sm flex items-center gap-2">
         <span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
         <span>Tổng số khiếu nại: <strong class="text-primary text-sm font-bold"><c:out value="${claims.size()}"/></strong></span>
       </div>
     </div>
+
+    <c:if test="${param.msg == 'updated'}">
+      <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center gap-2 shadow-xs">
+        <span class="material-symbols-outlined text-emerald-600 text-lg">mark_chat_read</span>
+        <span>Đã cập nhật kết quả xét duyệt và tự động gửi tin nhắn phản hồi từ CSKH tới hộp thoại Live Chat &amp; Thông báo của khách hàng!</span>
+      </div>
+    </c:if>
 
     <!-- BẢNG DANH SÁCH KHIẾU NẠI -->
     <div class="bg-surface-container-lowest rounded-2xl border border-outline-variant shadow-sm overflow-hidden">
@@ -112,18 +119,20 @@
                   <c:if test="${c.status == 'PENDING'}">
                     <div class="flex items-center justify-center gap-1.5">
                       <!-- Duyệt -->
-                      <form action="${pageContext.request.contextPath}/admin/claims" method="POST" class="inline" onsubmit="return confirm('Bạn đồng ý phê duyệt đền bù cho yêu cầu này?');">
+                      <form action="${pageContext.request.contextPath}/admin/claims" method="POST" class="inline" onsubmit="return handleClaimReviewSubmit(this, 'APPROVE');">
                         <input type="hidden" name="claimId" value="${c.id}">
                         <input type="hidden" name="action" value="APPROVE">
+                        <input type="hidden" name="adminNote" value="">
                         <button type="submit" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] flex items-center gap-1 shadow-xs">
                           <span class="material-symbols-outlined text-[13px]">check</span> Duyệt đền bù
                         </button>
                       </form>
 
                       <!-- Từ chối -->
-                      <form action="${pageContext.request.contextPath}/admin/claims" method="POST" class="inline" onsubmit="return confirm('Bạn muốn từ chối yêu cầu này?');">
+                      <form action="${pageContext.request.contextPath}/admin/claims" method="POST" class="inline" onsubmit="return handleClaimReviewSubmit(this, 'REJECT');">
                         <input type="hidden" name="claimId" value="${c.id}">
                         <input type="hidden" name="action" value="REJECT">
+                        <input type="hidden" name="adminNote" value="">
                         <button type="submit" class="px-2.5 py-1 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-lg font-bold text-[11px] flex items-center gap-1">
                           <span class="material-symbols-outlined text-[13px]">close</span> Từ chối
                         </button>
@@ -152,5 +161,21 @@
     </div>
   </div>
 </main>
+<script>
+  function handleClaimReviewSubmit(form, actionType) {
+    const promptMsg = actionType === 'APPROVE'
+      ? 'Xác nhận PHÊ DUYỆT yêu cầu hoàn trả này?\nHệ thống sẽ tự động gửi tin nhắn CSKH tới khách hàng.\nNhập lời nhắn CSKH kèm theo (để trống nếu dùng mẫu tự động):'
+      : 'Xác nhận TỪ CHỐI yêu cầu hoàn trả này?\nHệ thống sẽ tự động gửi tin nhắn giải thích từ CSKH tới khách hàng.\nNhập lý do từ chối cụ thể (để trống nếu dùng mẫu tự động):';
+    const note = prompt(promptMsg, '');
+    if (note === null) {
+      return false;
+    }
+    const noteInput = form.querySelector('input[name="adminNote"]');
+    if (noteInput) {
+      noteInput.value = note.trim();
+    }
+    return true;
+  }
+</script>
 </body>
 </html>

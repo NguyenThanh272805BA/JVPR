@@ -38,9 +38,16 @@ public class OrderModel {
 
     // Thuộc tính giao hàng thất bại & Shipper
     private String failedReason;
+    private String cancelReason;
     private String failedNotes;
     private Timestamp failedAt;
     private Integer deliveryAttempts = 1;
+
+    // Thuộc tính đối soát & bàn giao tiền COD của Shipper
+    private String codCollectionMethod; // CASH, BANK_TRANSFER, SHOP_QR
+    private String codSettlementStatus; // UNSETTLED, PENDING_CONFIRM, SETTLED
+    private String codSettlementNote;
+    private Timestamp codSettledAt;
 
     // Thuộc tính bổ sung để lưu danh sách sản phẩm của đơn hàng
     private List<OrderDetailModel> details;
@@ -125,6 +132,9 @@ public class OrderModel {
     public String getFailedReason() { return failedReason; }
     public void setFailedReason(String failedReason) { this.failedReason = failedReason; }
 
+    public String getCancelReason() { return cancelReason; }
+    public void setCancelReason(String cancelReason) { this.cancelReason = cancelReason; }
+
     public String getFailedNotes() { return failedNotes; }
     public void setFailedNotes(String failedNotes) { this.failedNotes = failedNotes; }
 
@@ -136,4 +146,31 @@ public class OrderModel {
 
     public List<OrderDetailModel> getOrderDetails() { return details; }
     public void setOrderDetails(List<OrderDetailModel> details) { this.details = details; }
+
+    public String getCodCollectionMethod() { return codCollectionMethod; }
+    public void setCodCollectionMethod(String codCollectionMethod) { this.codCollectionMethod = codCollectionMethod; }
+
+    public String getCodSettlementStatus() { return codSettlementStatus; }
+    public void setCodSettlementStatus(String codSettlementStatus) { this.codSettlementStatus = codSettlementStatus; }
+
+    public String getCodSettlementNote() { return codSettlementNote; }
+    public void setCodSettlementNote(String codSettlementNote) { this.codSettlementNote = codSettlementNote; }
+
+    public Timestamp getCodSettledAt() { return codSettledAt; }
+    public void setCodSettledAt(Timestamp codSettledAt) { this.codSettledAt = codSettledAt; }
+
+    public boolean isHanoiOrder() {
+        return vn.edu.eaut.fruitables.util.DistanceAndShippingUtil.isHanoiAddress(this.shippingAddress, this.distanceKm);
+    }
+
+    public String getRegionName() {
+        return vn.edu.eaut.fruitables.util.DistanceAndShippingUtil.detectRegionName(this.shippingAddress, this.distanceKm);
+    }
+
+    public boolean isThirdPartyCarrier() {
+        if (this.shipperId != null && this.shipperId > 0) return false;
+        if (this.trackingNumber == null) return false;
+        String t = this.trackingNumber.toUpperCase();
+        return t.startsWith("GHTK-") || t.startsWith("GHN-") || t.startsWith("VTP-") || t.startsWith("JNT-") || t.startsWith("3PL-");
+    }
 }

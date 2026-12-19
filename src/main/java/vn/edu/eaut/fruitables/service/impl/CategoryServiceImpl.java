@@ -19,6 +19,11 @@ public class CategoryServiceImpl implements ICategoryService {
     }
 
     @Override
+    public List<CategoryModel> findAllForAdmin() {
+        return categoryDAO.findAllForAdmin();
+    }
+
+    @Override
     public CategoryModel save(CategoryModel category) {
         Long newId = categoryDAO.save(category);
         if (newId != null) {

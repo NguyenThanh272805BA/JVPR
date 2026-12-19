@@ -460,7 +460,7 @@ public class OrderManageServlet extends HttpServlet {
                 if (isAjax) {
                     response.setContentType("application/json; charset=UTF-8");
                     response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                    response.getWriter().write("{\"success\":false,\"message\":\"" + e.getMessage() + "\"}");
+                    response.getWriter().write("{\"success\":false,\"message\":\"" + escapeJson(e.getMessage()) + "\"}");
                     return;
                 }
             }
@@ -476,7 +476,7 @@ public class OrderManageServlet extends HttpServlet {
                     orderService.updatePaymentStatus(orderId, paymentStatus);
                     if (isAjax) {
                         response.setContentType("application/json; charset=UTF-8");
-                        response.getWriter().write("{\"success\":true,\"orderId\":" + orderId + ",\"paymentStatus\":\"" + paymentStatus + "\"}");
+                        response.getWriter().write("{\"success\":true,\"orderId\":" + orderId + ",\"paymentStatus\":\"" + escapeJson(paymentStatus) + "\"}");
                         return;
                     }
                 }
@@ -485,7 +485,7 @@ public class OrderManageServlet extends HttpServlet {
                 if (isAjax) {
                     response.setContentType("application/json; charset=UTF-8");
                     response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                    response.getWriter().write("{\"success\":false,\"message\":\"" + e.getMessage() + "\"}");
+                    response.getWriter().write("{\"success\":false,\"message\":\"" + escapeJson(e.getMessage()) + "\"}");
                     return;
                 }
             }

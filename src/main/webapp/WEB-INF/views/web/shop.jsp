@@ -125,7 +125,13 @@
                         <div class="text-sm md:text-base font-black text-on-surface flex items-center gap-2">
                             <span class="text-primary truncate max-w-[260px] md:max-w-none">${currentCatName}</span>
                             <c:if test="${not empty selectedCategory}">
-                                <a href="${pageContext.request.contextPath}/shop<c:if test='${not empty keyword}'>?keyword=${keyword}</c:if><c:if test='${not empty selectedMinPrice}'>&minPrice=${selectedMinPrice}</c:if><c:if test='${not empty selectedMaxPrice}'>&maxPrice=${selectedMaxPrice}</c:if><c:if test='${not empty selectedSort}'>&sort=${selectedSort}</c:if>"
+                                <c:url var="clearCatUrl" value="/shop">
+                                    <c:if test="${not empty keyword}"><c:param name="keyword" value="${keyword}"/></c:if>
+                                    <c:if test="${not empty selectedMinPrice}"><c:param name="minPrice" value="${selectedMinPrice}"/></c:if>
+                                    <c:if test="${not empty selectedMaxPrice}"><c:param name="maxPrice" value="${selectedMaxPrice}"/></c:if>
+                                    <c:if test="${not empty selectedSort}"><c:param name="sort" value="${selectedSort}"/></c:if>
+                                </c:url>
+                                <a href="${clearCatUrl}"
                                    class="text-[11px] font-bold text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2 py-0.5 rounded-full flex items-center gap-0.5 transition-colors" title="Bỏ lọc danh mục">
                                     <span class="material-symbols-outlined text-xs">close</span> Bỏ chọn
                                 </a>
@@ -151,7 +157,13 @@
                         <div id="categoryDropdownMenu" 
                              class="hidden absolute right-0 mt-2 w-72 max-h-80 overflow-y-auto bg-surface-container-lowest border border-outline-variant rounded-2xl shadow-2xl z-50 p-2 divide-y divide-surface-variant/80 transition-all">
                             <div class="py-1">
-                                <a href="${pageContext.request.contextPath}/shop<c:if test='${not empty keyword}'>?keyword=${keyword}</c:if><c:if test='${not empty selectedMinPrice}'>&minPrice=${selectedMinPrice}</c:if><c:if test='${not empty selectedMaxPrice}'>&maxPrice=${selectedMaxPrice}</c:if><c:if test='${not empty selectedSort}'>&sort=${selectedSort}</c:if>" 
+                                <c:url var="allProductsDropdownUrl" value="/shop">
+                                    <c:if test="${not empty keyword}"><c:param name="keyword" value="${keyword}"/></c:if>
+                                    <c:if test="${not empty selectedMinPrice}"><c:param name="minPrice" value="${selectedMinPrice}"/></c:if>
+                                    <c:if test="${not empty selectedMaxPrice}"><c:param name="maxPrice" value="${selectedMaxPrice}"/></c:if>
+                                    <c:if test="${not empty selectedSort}"><c:param name="sort" value="${selectedSort}"/></c:if>
+                                </c:url>
+                                <a href="${allProductsDropdownUrl}" 
                                    class="flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-primary/10 hover:text-primary transition-colors ${empty selectedCategory ? 'bg-primary text-white font-bold' : 'text-on-surface'}">
                                     <span class="flex items-center gap-2">
                                         <span class="material-symbols-outlined text-base">apps</span>
@@ -190,7 +202,13 @@
                 <!-- Dải nút cuộn hàng ngang -->
                 <div id="categoryPillsTrack" class="flex items-center gap-2 overflow-x-auto py-1 scroll-smooth w-full [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
                     <!-- Nút Tất cả -->
-                    <a href="${pageContext.request.contextPath}/shop<c:if test='${not empty keyword}'>?keyword=${keyword}</c:if><c:if test='${not empty selectedMinPrice}'>&minPrice=${selectedMinPrice}</c:if><c:if test='${not empty selectedMaxPrice}'>&maxPrice=${selectedMaxPrice}</c:if><c:if test='${not empty selectedSort && selectedSort != \"discount\"}'>&sort=${selectedSort}</c:if>"
+                    <c:url var="allProductsPillUrl" value="/shop">
+                        <c:if test="${not empty keyword}"><c:param name="keyword" value="${keyword}"/></c:if>
+                        <c:if test="${not empty selectedMinPrice}"><c:param name="minPrice" value="${selectedMinPrice}"/></c:if>
+                        <c:if test="${not empty selectedMaxPrice}"><c:param name="maxPrice" value="${selectedMaxPrice}"/></c:if>
+                        <c:if test="${not empty selectedSort && selectedSort != 'discount'}"><c:param name="sort" value="${selectedSort}"/></c:if>
+                    </c:url>
+                    <a href="${allProductsPillUrl}"
                        class="flex-shrink-0 px-4 py-2 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 ${empty selectedCategory && selectedSort != 'discount' ? 'bg-primary text-white shadow-md scale-105 active-pill' : 'bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-primary border border-outline-variant/60'}">
                         <span class="material-symbols-outlined text-sm">apps</span>
                         <span>Tất cả</span>
@@ -236,7 +254,7 @@
                         <c:if test="${not empty selectedCategory}"><input type="hidden" name="category" value="${selectedCategory}"></c:if>
                         <c:if test="${not empty selectedMinPrice}"><input type="hidden" name="minPrice" value="${selectedMinPrice}"></c:if>
                         <c:if test="${not empty selectedMaxPrice}"><input type="hidden" name="maxPrice" value="${selectedMaxPrice}"></c:if>
-                        <input type="text" id="liveSearchInput" name="keyword" value="${keyword}" placeholder="Nhập tên sản phẩm..."
+                        <input type="text" id="liveSearchInput" name="keyword" value="${keyword}" placeholder="Tên sản phẩm, xuất xứ, chứng nhận..."
                                 class="w-full pl-4 pr-10 py-3 rounded-lg border border-outline-variant focus:border-primary outline-none font-body-md text-on-surface transition-colors" autocomplete="off">
                         <button type="submit" class="absolute right-2 top-1/2 -translate-y-1/2 text-outline hover:text-primary">
                             <span class="material-symbols-outlined">search</span>
@@ -257,7 +275,13 @@
                 </h3>
                 <ul class="space-y-1.5 font-body-md text-on-surface-variant text-xs md:text-sm max-h-96 overflow-y-auto pr-1">
                     <li>
-                        <a href="${pageContext.request.contextPath}/shop<c:if test='${not empty keyword}'>?keyword=${keyword}</c:if><c:if test='${not empty selectedMinPrice}'>&minPrice=${selectedMinPrice}</c:if><c:if test='${not empty selectedMaxPrice}'>&maxPrice=${selectedMaxPrice}</c:if><c:if test='${not empty selectedSort}'>&sort=${selectedSort}</c:if>" 
+                        <c:url var="allProductsSidebarUrl" value="/shop">
+                            <c:if test="${not empty keyword}"><c:param name="keyword" value="${keyword}"/></c:if>
+                            <c:if test="${not empty selectedMinPrice}"><c:param name="minPrice" value="${selectedMinPrice}"/></c:if>
+                            <c:if test="${not empty selectedMaxPrice}"><c:param name="maxPrice" value="${selectedMaxPrice}"/></c:if>
+                            <c:if test="${not empty selectedSort}"><c:param name="sort" value="${selectedSort}"/></c:if>
+                        </c:url>
+                        <a href="${allProductsSidebarUrl}" 
                            class="flex justify-between items-center px-3 py-2 rounded-xl hover:bg-surface-container transition-colors ${empty selectedCategory ? 'bg-primary/10 text-primary font-bold' : ''}">
                             <span class="flex items-center gap-2">
                                 <span class="material-symbols-outlined text-base">apps</span>
@@ -348,6 +372,45 @@
                     </button>
                 </form>
             </div>
+
+            <!-- Bộ lọc Nguồn gốc & Chứng nhận -->
+            <div class="bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-sm">
+                <div class="flex items-center justify-between mb-4 border-b border-surface-variant pb-2">
+                    <h3 class="font-headline-md text-lg text-on-surface flex items-center gap-1.5">
+                        <span class="material-symbols-outlined text-emerald-600 text-xl">verified_user</span>
+                        <span>Nguồn gốc</span>
+                    </h3>
+                    <c:if test="${not empty selectedOrigin}">
+                        <a href="${pageContext.request.contextPath}/shop<c:if test='${not empty selectedCategory}'>?category=${selectedCategory}</c:if>"
+                           class="text-xs text-rose-500 hover:text-rose-700 font-label-bold flex items-center gap-0.5">
+                            <span class="material-symbols-outlined text-[14px]">refresh</span> Bỏ lọc
+                        </a>
+                    </c:if>
+                </div>
+                <ul class="space-y-2 text-xs text-on-surface-variant">
+                    <li>
+                        <a href="${pageContext.request.contextPath}/shop?origin=VIETNAM<c:if test='${not empty keyword}'>&keyword=${keyword}</c:if><c:if test='${not empty selectedCategory}'>&category=${selectedCategory}</c:if><c:if test='${not empty selectedMinPrice}'>&minPrice=${selectedMinPrice}</c:if><c:if test='${not empty selectedMaxPrice}'>&maxPrice=${selectedMaxPrice}</c:if><c:if test='${not empty selectedSort}'>&sort=${selectedSort}</c:if>"
+                           class="flex items-center justify-between p-2 rounded-lg hover:bg-surface-container transition-colors ${selectedOrigin == 'VIETNAM' ? 'bg-emerald-50 text-emerald-800 font-bold border border-emerald-200' : ''}">
+                            <span>🇻🇳 Nông sản Việt Nam</span>
+                            <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="${pageContext.request.contextPath}/shop?origin=IMPORTED<c:if test='${not empty keyword}'>&keyword=${keyword}</c:if><c:if test='${not empty selectedCategory}'>&category=${selectedCategory}</c:if><c:if test='${not empty selectedMinPrice}'>&minPrice=${selectedMinPrice}</c:if><c:if test='${not empty selectedMaxPrice}'>&maxPrice=${selectedMaxPrice}</c:if><c:if test='${not empty selectedSort}'>&sort=${selectedSort}</c:if>"
+                           class="flex items-center justify-between p-2 rounded-lg hover:bg-surface-container transition-colors ${selectedOrigin == 'IMPORTED' ? 'bg-emerald-50 text-emerald-800 font-bold border border-emerald-200' : ''}">
+                            <span>✈️ Trái cây Nhập khẩu</span>
+                            <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="${pageContext.request.contextPath}/shop?origin=CERTIFIED_GAP<c:if test='${not empty keyword}'>&keyword=${keyword}</c:if><c:if test='${not empty selectedCategory}'>&category=${selectedCategory}</c:if><c:if test='${not empty selectedMinPrice}'>&minPrice=${selectedMinPrice}</c:if><c:if test='${not empty selectedMaxPrice}'>&maxPrice=${selectedMaxPrice}</c:if><c:if test='${not empty selectedSort}'>&sort=${selectedSort}</c:if>"
+                           class="flex items-center justify-between p-2 rounded-lg hover:bg-surface-container transition-colors ${selectedOrigin == 'CERTIFIED_GAP' ? 'bg-emerald-50 text-emerald-800 font-bold border border-emerald-200' : ''}">
+                            <span>🛡️ Đạt chuẩn GAP / Organic / OCOP</span>
+                            <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+                        </a>
+                    </li>
+                </ul>
+            </div>
         </aside>
 
         <!-- PRODUCT GRID -->
@@ -361,6 +424,7 @@
                     <c:if test="${not empty selectedCategory}"><input type="hidden" name="category" value="${selectedCategory}"></c:if>
                     <c:if test="${not empty selectedMinPrice}"><input type="hidden" name="minPrice" value="${selectedMinPrice}"></c:if>
                     <c:if test="${not empty selectedMaxPrice}"><input type="hidden" name="maxPrice" value="${selectedMaxPrice}"></c:if>
+                    <c:if test="${not empty selectedOrigin}"><input type="hidden" name="origin" value="${selectedOrigin}"></c:if>
                     <input type="hidden" name="page" value="1">
 
                     <!-- Lựa chọn số lượng hiển thị trên 1 trang -->
@@ -425,8 +489,26 @@
                         <div class="p-5 flex flex-col flex-grow">
                             <!-- Product Title Clickable -->
                             <a href="${pageContext.request.contextPath}/product-detail?id=${item.id}" class="hover:text-primary transition-colors">
-                                <h3 class="font-label-bold text-base text-on-surface mb-2 line-clamp-1" title="${item.name}"><c:out value="${item.name}"/></h3>
+                                <h3 class="font-label-bold text-base text-on-surface mb-1.5 line-clamp-1" title="${item.name}"><c:out value="${item.name}"/></h3>
                             </a>
+
+                            <!-- Nguồn gốc & Chứng nhận -->
+                            <c:if test="${not empty item.origin || not empty item.certification}">
+                                <div class="flex items-center flex-wrap gap-1.5 mb-2 text-[11px]">
+                                    <c:if test="${not empty item.origin}">
+                                        <span class="inline-flex items-center gap-0.5 text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/70 max-w-full truncate font-medium" title="Xuất xứ: ${item.origin}">
+                                            <span class="material-symbols-outlined text-[12px] text-emerald-600 flex-shrink-0">location_on</span>
+                                            <span class="truncate"><c:out value="${item.origin}"/></span>
+                                        </span>
+                                    </c:if>
+                                    <c:if test="${not empty item.certification}">
+                                        <span class="inline-flex items-center gap-0.5 text-teal-800 bg-teal-50 px-1.5 py-0.5 rounded-md border border-teal-200/70 font-bold whitespace-nowrap">
+                                            <span class="material-symbols-outlined text-[11px] text-teal-600">verified</span>
+                                            <c:out value="${item.certification}"/>
+                                        </span>
+                                    </c:if>
+                                </div>
+                            </c:if>
 
                             <!-- Render số sao động từ Database -->
                             <div class="flex items-center gap-1.5 mb-2">
@@ -529,6 +611,7 @@
                     <c:if test="${not empty selectedSort}"><c:param name="sort" value="${selectedSort}"/></c:if>
                     <c:if test="${not empty selectedMinPrice}"><c:param name="minPrice" value="${selectedMinPrice}"/></c:if>
                     <c:if test="${not empty selectedMaxPrice}"><c:param name="maxPrice" value="${selectedMaxPrice}"/></c:if>
+                    <c:if test="${not empty selectedOrigin}"><c:param name="origin" value="${selectedOrigin}"/></c:if>
                     <c:param name="pageSize" value="${pageSize}"/>
                 </c:url>
 

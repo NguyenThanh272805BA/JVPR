@@ -15,5 +15,10 @@ public interface IShipperDeliveryDAO {
     boolean scheduleRetryDelivery(Long orderId, Long shipperId, String deliveryTime, String notes);
     boolean markReturnedToStock(Long orderId, String notes);
     boolean markDeliveredSuccessfully(Long orderId, String notes);
+    boolean markDeliveredSuccessfully(Long orderId, String notes, String codCollectionMethod, String transactionRef);
+    boolean submitCodSettlement(Long shipperId, Long orderId, String settlementNote);
+    boolean confirmCodSettlementByAdmin(Long shipperId, Long orderId, String adminNote);
+    List<Map<String, Object>> getShipperCodSummaryList();
+    List<OrderModel> findCodOrdersForSettlement(Long shipperId, String settlementStatus);
     boolean updateFailureReasonAndNotes(Long orderId, String reason, String notes, int attempts);
 }

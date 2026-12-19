@@ -24,11 +24,13 @@ public class ProductDAOImpl extends AbstractDAO<ProductModel> implements IProduc
 
     @Override
     public Long save(ProductModel product) {
-        String sql = "INSERT INTO products (category_id, name, slug, description, detailed_description, price, tax_rate, discount_price, stock, image_url, status, weight_gram, storage_type, is_free_shipping) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO products (category_id, origin, farm_name, certification, harvest_info, name, slug, description, detailed_description, price, tax_rate, discount_price, stock, image_url, status, weight_gram, storage_type, is_free_shipping) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         String baseSlug = (product.getName() != null ? product.getName().toLowerCase().trim().replaceAll("[^a-zA-Z0-9\\u00C0-\\u1EF9]+", "-") : "product");
         String slug = baseSlug + "-" + (System.currentTimeMillis() % 1000000);
         return insert(sql,
-                product.getCategoryId(), product.getName(), slug,
+                product.getCategoryId(),
+                product.getOrigin(), product.getFarmName(), product.getCertification(), product.getHarvestInfo(),
+                product.getName(), slug,
                 product.getDescription(), product.getDetailedDescription(), product.getPrice(), product.getTaxRate(), product.getDiscountPrice(), product.getStock(),
                 product.getImageUrl(), product.getStatus(),
                 product.getWeightGram() != null ? product.getWeightGram() : 500,
@@ -41,33 +43,41 @@ public class ProductDAOImpl extends AbstractDAO<ProductModel> implements IProduc
         int weight = product.getWeightGram() != null ? product.getWeightGram() : 500;
         String storage = product.getStorageType() != null ? product.getStorageType() : "NORMAL";
         int freeship = Boolean.TRUE.equals(product.getIsFreeShipping()) ? 1 : 0;
+        String baseSlug = (product.getName() != null ? product.getName().toLowerCase().trim().replaceAll("[^a-zA-Z0-9\\u00C0-\\u1EF9]+", "-") : "product");
+        baseSlug = baseSlug.replaceAll("^-+|-+$", "");
+        if (baseSlug.isEmpty()) baseSlug = "product";
+        String uniqueSlug = baseSlug + "-" + product.getId();
 
         if (product.getImageUrl() != null && !product.getImageUrl().isEmpty()) {
-            String sql = "UPDATE products SET category_id = ?, name = ?, slug = ?, description = ?, detailed_description = ?, price = ?, tax_rate = ?, discount_price = ?, stock = ?, image_url = ?, status = ?, weight_gram = ?, storage_type = ?, is_free_shipping = ? WHERE id = ?";
-            update(sql, product.getCategoryId(), product.getName(), product.getName().toLowerCase().replaceAll("\\s+", "-"),
+            String sql = "UPDATE products SET category_id = ?, origin = ?, farm_name = ?, certification = ?, harvest_info = ?, name = ?, slug = ?, description = ?, detailed_description = ?, price = ?, tax_rate = ?, discount_price = ?, stock = ?, image_url = ?, status = ?, weight_gram = ?, storage_type = ?, is_free_shipping = ? WHERE id = ?";
+            update(sql, product.getCategoryId(),
+                    product.getOrigin(), product.getFarmName(), product.getCertification(), product.getHarvestInfo(),
+                    product.getName(), uniqueSlug,
                     product.getDescription(), product.getDetailedDescription(), product.getPrice(), product.getTaxRate(), product.getDiscountPrice(), product.getStock(), product.getImageUrl(), product.getStatus(), weight, storage, freeship, product.getId());
         } else {
-            String sql = "UPDATE products SET category_id = ?, name = ?, slug = ?, description = ?, detailed_description = ?, price = ?, tax_rate = ?, discount_price = ?, stock = ?, status = ?, weight_gram = ?, storage_type = ?, is_free_shipping = ? WHERE id = ?";
-            update(sql, product.getCategoryId(), product.getName(), product.getName().toLowerCase().replaceAll("\\s+", "-"),
+            String sql = "UPDATE products SET category_id = ?, origin = ?, farm_name = ?, certification = ?, harvest_info = ?, name = ?, slug = ?, description = ?, detailed_description = ?, price = ?, tax_rate = ?, discount_price = ?, stock = ?, status = ?, weight_gram = ?, storage_type = ?, is_free_shipping = ? WHERE id = ?";
+            update(sql, product.getCategoryId(),
+                    product.getOrigin(), product.getFarmName(), product.getCertification(), product.getHarvestInfo(),
+                    product.getName(), uniqueSlug,
                     product.getDescription(), product.getDetailedDescription(), product.getPrice(), product.getTaxRate(), product.getDiscountPrice(), product.getStock(), product.getStatus(), weight, storage, freeship, product.getId());
         }
     }
 
     @Override
     public List<ProductModel> findByCategory(Integer categoryId) {
-        String sql = BASE_SQL + " WHERE p.category_id = ? ORDER BY p.id DESC";
+        String sql = BASE_SQL + " WHERE p.category_id = ? AND p.status = 1 AND p.id != 99 ORDER BY p.id DESC";
         return query(sql, new ProductMapper(), categoryId);
     }
 
     @Override
     public List<ProductModel> findFlashSaleProducts(int limit) {
-        String sql = BASE_SQL + " WHERE p.discount_price IS NOT NULL AND p.discount_price > 0 AND p.status = 1 ORDER BY p.id DESC LIMIT ?";
+        String sql = BASE_SQL + " WHERE p.discount_price IS NOT NULL AND p.discount_price > 0 AND p.status = 1 AND p.id != 99 ORDER BY p.id DESC LIMIT ?";
         return query(sql, new ProductMapper(), limit);
     }
 
     @Override
     public List<ProductModel> searchByName(String keyword) {
-        String sql = BASE_SQL + " WHERE p.name LIKE ? ORDER BY p.id DESC";
+        String sql = BASE_SQL + " WHERE p.status = 1 AND p.id != 99 AND p.name LIKE ? ORDER BY p.id DESC";
         return query(sql, new ProductMapper(), "%" + keyword + "%");
     }
 
@@ -75,7 +85,37 @@ public class ProductDAOImpl extends AbstractDAO<ProductModel> implements IProduc
     public ProductModel findById(Long id) {
         String sql = BASE_SQL + " WHERE p.id = ?";
         List<ProductModel> products = query(sql, new ProductMapper(), id);
-        return products.isEmpty() ? null : products.get(0);
+        if (products == null || products.isEmpty()) {
+            return null;
+        }
+        ProductModel product = products.get(0);
+        populateLatestWarehouseTraceability(product);
+        return product;
+    }
+
+    private void populateLatestWarehouseTraceability(ProductModel product) {
+        if (product == null || product.getId() == null) return;
+        String sql = "SELECT s.name AS supplier_name, s.address AS supplier_address, " +
+                "ir.receipt_code, ir.created_at AS import_date " +
+                "FROM inventory_receipt_details ird " +
+                "JOIN inventory_receipts ir ON ird.receipt_id = ir.id " +
+                "JOIN suppliers s ON ir.supplier_id = s.id " +
+                "WHERE ird.product_id = ? AND ir.status = 'COMPLETED' " +
+                "ORDER BY ir.created_at DESC, ir.id DESC LIMIT 1";
+        try (java.sql.Connection conn = vn.edu.eaut.fruitables.util.DBConnectionUtil.getConnection();
+             java.sql.PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, product.getId());
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    product.setLatestSupplierName(rs.getString("supplier_name"));
+                    product.setLatestSupplierAddress(rs.getString("supplier_address"));
+                    product.setLatestReceiptCode(rs.getString("receipt_code"));
+                    product.setLatestImportDate(rs.getTimestamp("import_date"));
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 
     @Override
@@ -88,7 +128,7 @@ public class ProductDAOImpl extends AbstractDAO<ProductModel> implements IProduc
                 " WHERE od.product_id = p.id AND o.status NOT IN ('CANCELLED')) AS total_sold " +
                 "FROM products p " +
                 "LEFT JOIN categories c ON p.category_id = c.id " +
-                "WHERE p.status = 1 " +
+                "WHERE p.status = 1 AND p.id != 99 " +
                 "ORDER BY total_sold DESC, review_count DESC, avg_rating DESC, p.id DESC " +
                 "LIMIT ?";
         return query(sql, new ProductMapper(), limit);
@@ -101,17 +141,34 @@ public class ProductDAOImpl extends AbstractDAO<ProductModel> implements IProduc
 
     @Override
     public List<ProductModel> filterProducts(String keyword, Integer categoryId, String sortOption, Double minPrice, Double maxPrice) {
-        StringBuilder sql = new StringBuilder(BASE_SQL + " WHERE p.status = 1 ");
+        return filterProducts(keyword, categoryId, sortOption, minPrice, maxPrice, null);
+    }
+
+    @Override
+    public List<ProductModel> filterProducts(String keyword, Integer categoryId, String sortOption, Double minPrice, Double maxPrice, String originFilter) {
+        StringBuilder sql = new StringBuilder(BASE_SQL + " WHERE p.status = 1 AND p.id != 99 ");
         List<Object> params = new ArrayList<>();
 
         if (keyword != null && !keyword.trim().isEmpty()) {
-            sql.append("AND p.name LIKE ? ");
-            params.add("%" + keyword.trim() + "%");
+            String kwPattern = "%" + keyword.trim() + "%";
+            sql.append("AND (p.name LIKE ? OR p.origin LIKE ? OR p.farm_name LIKE ? OR p.certification LIKE ?) ");
+            params.add(kwPattern);
+            params.add(kwPattern);
+            params.add(kwPattern);
+            params.add(kwPattern);
         }
 
         if (categoryId != null) {
             sql.append("AND p.category_id = ? ");
             params.add(categoryId);
+        }
+
+        if ("VIETNAM".equalsIgnoreCase(originFilter)) {
+            sql.append("AND p.origin LIKE '%Việt Nam%' ");
+        } else if ("IMPORTED".equalsIgnoreCase(originFilter)) {
+            sql.append("AND p.origin IS NOT NULL AND p.origin NOT LIKE '%Việt Nam%' ");
+        } else if ("CERTIFIED_GAP".equalsIgnoreCase(originFilter)) {
+            sql.append("AND (p.certification LIKE '%GAP%' OR p.certification LIKE '%Organic%' OR p.certification LIKE '%Hữu cơ%' OR p.certification LIKE '%OCOP%') ");
         }
 
         if (minPrice != null && minPrice > 0) {
@@ -261,14 +318,36 @@ public class ProductDAOImpl extends AbstractDAO<ProductModel> implements IProduc
 
     @Override
     public boolean deleteProduct(Long id) {
-        if (id == null) return false;
-        try {
-            update("DELETE FROM products WHERE id = ?", id);
-            return true;
+        String result = deleteProductWithResult(id);
+        return "DELETED".equals(result) || "SOFT_DELETED".equals(result);
+    }
+
+    @Override
+    public String deleteProductWithResult(Long id) {
+        if (id == null) return "NOT_FOUND";
+        try (java.sql.Connection conn = vn.edu.eaut.fruitables.util.DBConnectionUtil.getConnection()) {
+            try (java.sql.PreparedStatement ps = conn.prepareStatement("DELETE FROM products WHERE id = ?")) {
+                ps.setLong(1, id);
+                int affected = ps.executeUpdate();
+                return affected > 0 ? "DELETED" : "NOT_FOUND";
+            } catch (java.sql.SQLException e) {
+                // Nếu bị ràng buộc khóa ngoại (order_details, inventory_receipt_details, order_claims, reviews),
+                // chuyển sang ngừng bán (soft delete) để bảo toàn lịch sử dữ liệu.
+                String sqlState = e.getSQLState();
+                if (e instanceof java.sql.SQLIntegrityConstraintViolationException
+                        || (sqlState != null && sqlState.startsWith("23"))) {
+                    try (java.sql.PreparedStatement softPs = conn.prepareStatement("UPDATE products SET status = 0 WHERE id = ?")) {
+                        softPs.setLong(1, id);
+                        int updated = softPs.executeUpdate();
+                        return updated > 0 ? "SOFT_DELETED" : "NOT_FOUND";
+                    }
+                }
+                e.printStackTrace();
+                return "ERROR";
+            }
         } catch (Exception e) {
-            // Nếu bị ràng buộc bởi order_details, chuyển sang ngừng bán (soft delete)
-            update("UPDATE products SET status = 0 WHERE id = ?", id);
-            return true;
+            e.printStackTrace();
+            return "ERROR";
         }
     }
 

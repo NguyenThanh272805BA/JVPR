@@ -27,6 +27,41 @@
   </header>
 
   <div class="flex-1 overflow-y-auto p-6 bg-gray-50">
+    <!-- Thông báo phản hồi thao tác -->
+    <c:if test="${not empty param.message}">
+      <c:choose>
+        <c:when test="${param.message == 'AddSuccess' || param.message == 'Success' || param.message == 'DeleteSuccess'}">
+          <div class="mb-5 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold">
+            <c:choose>
+              <c:when test="${param.message == 'AddSuccess'}">Đã tạo mã giảm giá mới thành công!</c:when>
+              <c:when test="${param.message == 'DeleteSuccess'}">Đã xóa vĩnh viễn mã giảm giá thành công!</c:when>
+              <c:otherwise>Cập nhật trạng thái mã giảm giá thành công!</c:otherwise>
+            </c:choose>
+          </div>
+        </c:when>
+        <c:when test="${param.message == 'DuplicateCode'}">
+          <div class="mb-5 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold">
+            Mã Voucher này đã tồn tại trong hệ thống! Vui lòng chọn mã khác.
+          </div>
+        </c:when>
+        <c:when test="${param.message == 'CannotDeleteUsed'}">
+          <div class="mb-5 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm font-semibold">
+            Không thể xóa vĩnh viễn mã này vì đã được áp dụng cho đơn hàng cũ. Hãy dùng nút "Ẩn / Tạm dừng" để giữ toàn vẹn dữ liệu!
+          </div>
+        </c:when>
+        <c:when test="${param.message == 'InvalidData'}">
+          <div class="mb-5 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold">
+            Dữ liệu mã giảm giá không hợp lệ (ngày kết thúc phải sau ngày bắt đầu, mức giảm % tối đa 100%).
+          </div>
+        </c:when>
+        <c:otherwise>
+          <div class="mb-5 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold">
+            Có lỗi xảy ra khi xử lý mã giảm giá. Vui lòng kiểm tra lại dữ liệu!
+          </div>
+        </c:otherwise>
+      </c:choose>
+    </c:if>
+
     <!-- Form Tạo mới Khuyến mãi -->
     <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 mb-8">
       <h2 class="text-lg font-bold mb-4 border-b pb-2">Thiết kế Voucher mới</h2>

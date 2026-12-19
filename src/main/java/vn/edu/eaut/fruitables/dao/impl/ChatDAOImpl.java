@@ -47,12 +47,14 @@ public class ChatDAOImpl extends AbstractDAO<ChatMessageModel> implements IChatD
 
     @Override
     public List<ChatMessageModel> findByUserId(Long userId, int limit) {
-        String sql = "SELECT cm.*, u.full_name, u.avatar_url " +
-                     "FROM chat_messages cm " +
-                     "JOIN users u ON cm.user_id = u.id " +
-                     "WHERE cm.user_id = ? " +
-                     "ORDER BY cm.created_at ASC " +
-                     "LIMIT ?";
+        String sql = "SELECT * FROM ( " +
+                     "  SELECT cm.*, u.full_name, u.avatar_url " +
+                     "  FROM chat_messages cm " +
+                     "  JOIN users u ON cm.user_id = u.id " +
+                     "  WHERE cm.user_id = ? " +
+                     "  ORDER BY cm.created_at DESC, cm.id DESC " +
+                     "  LIMIT ? " +
+                     ") sub ORDER BY sub.created_at ASC, sub.id ASC";
 
         List<ChatMessageModel> list = new ArrayList<>();
         try (Connection conn = DBConnectionUtil.getConnection();

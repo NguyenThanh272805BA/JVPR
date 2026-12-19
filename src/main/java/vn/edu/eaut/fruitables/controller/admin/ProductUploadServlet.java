@@ -1,7 +1,9 @@
 package vn.edu.eaut.fruitables.controller.admin;
 
 import vn.edu.eaut.fruitables.model.entity.ProductModel;
+import vn.edu.eaut.fruitables.service.ICategoryService;
 import vn.edu.eaut.fruitables.service.IProductService;
+import vn.edu.eaut.fruitables.service.impl.CategoryServiceImpl;
 import vn.edu.eaut.fruitables.service.impl.ProductServiceImpl;
 
 import javax.servlet.ServletException;
@@ -23,14 +25,17 @@ import java.io.IOException;
 public class ProductUploadServlet extends HttpServlet {
 
     private IProductService productService;
+    private ICategoryService categoryService;
     private static final String UPLOAD_DIR = "assets/uploads";
 
     public ProductUploadServlet() {
         this.productService = new ProductServiceImpl();
+        this.categoryService = new CategoryServiceImpl();
     }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        request.setAttribute("categories", categoryService.findAll());
         // Trả về giao diện Form thêm sản phẩm
         request.getRequestDispatcher("/WEB-INF/views/admin/product-form.jsp").forward(request, response);
     }
@@ -43,6 +48,16 @@ public class ProductUploadServlet extends HttpServlet {
             String name = request.getParameter("name");
             int categoryId = Integer.parseInt(request.getParameter("categoryId"));
             double price = Double.parseDouble(request.getParameter("price"));
+            Double discountPrice = null;
+            String discountPriceStr = request.getParameter("discountPrice");
+            if (discountPriceStr != null && !discountPriceStr.trim().isEmpty()) {
+                try {
+                    double dp = Double.parseDouble(discountPriceStr.trim());
+                    if (dp > 0 && dp < price) {
+                        discountPrice = dp;
+                    }
+                } catch (Exception ignored) {}
+            }
             int stock = Integer.parseInt(request.getParameter("stock"));
             String description = request.getParameter("description");
             boolean status = request.getParameter("status") != null;
@@ -70,6 +85,11 @@ public class ProductUploadServlet extends HttpServlet {
             }
 
             boolean isFreeShipping = request.getParameter("isFreeShipping") != null;
+
+            String origin = trimToNull(request.getParameter("origin"));
+            String farmName = trimToNull(request.getParameter("farmName"));
+            String certification = trimToNull(request.getParameter("certification"));
+            String harvestInfo = trimToNull(request.getParameter("harvestInfo"));
 
             // Xử lý File Upload
             Part filePart = request.getPart("imageFile");
@@ -103,6 +123,7 @@ public class ProductUploadServlet extends HttpServlet {
             product.setName(name);
             product.setCategoryId(categoryId);
             product.setPrice(price);
+            product.setDiscountPrice(discountPrice);
             product.setTaxRate(taxRate); // Thêm thuế
             product.setStock(stock);
             product.setDescription(description);
@@ -112,6 +133,10 @@ public class ProductUploadServlet extends HttpServlet {
             product.setWeightGram(weightGram);
             product.setStorageType(storageType);
             product.setIsFreeShipping(isFreeShipping);
+            product.setOrigin(origin);
+            product.setFarmName(farmName);
+            product.setCertification(certification);
+            product.setHarvestInfo(harvestInfo);
 
             // Lưu Database
             productService.save(product);
@@ -135,5 +160,11 @@ public class ProductUploadServlet extends HttpServlet {
             }
         }
         return "";
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

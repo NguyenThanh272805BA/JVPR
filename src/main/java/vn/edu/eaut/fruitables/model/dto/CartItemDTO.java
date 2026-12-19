@@ -10,6 +10,8 @@ public class CartItemDTO {
     private Integer weightGram; // Trọng lượng mỗi đơn vị (gram)
     private String storageType; // NORMAL, COLD_CHAIN, FRAGILE_GIFT
     private Boolean isFreeShipping;
+    private String origin;
+    private String certification;
 
     public CartItemDTO() {}
 
@@ -76,4 +78,10 @@ public class CartItemDTO {
 
     public Boolean getIsFreeShipping() { return isFreeShipping != null ? isFreeShipping : false; }
     public void setIsFreeShipping(Boolean isFreeShipping) { this.isFreeShipping = isFreeShipping; }
+
+    public String getOrigin() { return origin; }
+    public void setOrigin(String origin) { this.origin = origin; }
+
+    public String getCertification() { return certification; }
+    public void setCertification(String certification) { this.certification = certification; }
 }

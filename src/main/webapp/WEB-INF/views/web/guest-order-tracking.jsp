@@ -185,12 +185,16 @@
                                     <!-- ORDER TRACKING STEPPER 5 BƯỚC HOA QUẢ TƯƠI -->
                                     <c:choose>
                                         <c:when test="${order.status == 'CANCELLED'}">
-                                            <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-3">
-                                                <span class="material-symbols-outlined text-2xl text-red-600">cancel</span>
-                                                <div>
-                                                    <div class="font-bold">Đơn hàng này đã được hủy</div>
-                                                    <p class="mt-0.5 text-red-600/80">Nếu bạn vẫn có nhu cầu mua trái cây, xin vui lòng đặt lại đơn mới hoặc liên hệ CSKH qua ô chat trực tuyến bên dưới.</p>
+                                            <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs space-y-2">
+                                                <div class="flex items-center gap-2 font-bold text-sm">
+                                                    <span class="material-symbols-outlined text-xl text-red-600">cancel</span>
+                                                    <span>Đơn hàng này đã được hủy</span>
                                                 </div>
+                                                <div class="bg-white/80 p-3 rounded-lg border border-red-100 text-red-900">
+                                                    <span class="text-slate-500 block text-[11px] mb-0.5">Lý do hủy đơn:</span>
+                                                    <strong class="text-red-800"><c:out value="${not empty order.cancelReason ? order.cancelReason : 'Không có lý do cụ thể'}"/></strong>
+                                                </div>
+                                                <p class="text-red-600/80">Nếu bạn vẫn có nhu cầu mua trái cây, xin vui lòng đặt lại đơn mới hoặc liên hệ CSKH qua ô chat trực tuyến bên dưới.</p>
                                             </div>
                                         </c:when>
                                         <c:when test="${order.status == 'FAILED'}">
@@ -485,7 +489,7 @@
             </button>
         </div>
 
-        <form action="${pageContext.request.contextPath}/order/cancel" method="POST" class="mt-4 space-y-4">
+        <form id="cancelOrderForm" action="${pageContext.request.contextPath}/order/cancel" method="POST" onsubmit="return validateCancelOrderForm()" class="mt-4 space-y-4">
             <input type="hidden" name="from" value="tracking">
             <input type="hidden" id="modalCancelOrderId" name="orderId" value="">
             <input type="hidden" id="modalCancelOrderCodeVal" name="orderCode" value="">
@@ -497,24 +501,34 @@
             </p>
 
             <div>
-                <label class="block text-xs font-label-bold text-on-surface-variant mb-2">Vui lòng chọn lý do hủy đơn:</label>
+                <label class="block text-xs font-label-bold text-on-surface-variant mb-2">Vui lòng chọn hoặc nhập lý do hủy đơn:</label>
                 <div class="space-y-2 text-sm text-on-surface">
                     <label class="flex items-center gap-2 p-2.5 rounded-lg border border-outline-variant hover:bg-surface-container cursor-pointer">
-                        <input type="radio" name="reason" value="Muốn thay đổi địa chỉ hoặc số điện thoại" checked class="text-primary focus:ring-primary">
+                        <input type="radio" name="reason" value="Muốn thay đổi địa chỉ hoặc số điện thoại" checked onchange="toggleCustomCancelReason()" class="text-primary focus:ring-primary">
                         <span>Muốn thay đổi địa chỉ hoặc số điện thoại</span>
                     </label>
                     <label class="flex items-center gap-2 p-2.5 rounded-lg border border-outline-variant hover:bg-surface-container cursor-pointer">
-                        <input type="radio" name="reason" value="Muốn đổi hoặc thêm sản phẩm khác" class="text-primary focus:ring-primary">
+                        <input type="radio" name="reason" value="Muốn đổi hoặc thêm sản phẩm khác" onchange="toggleCustomCancelReason()" class="text-primary focus:ring-primary">
                         <span>Muốn đổi hoặc thêm sản phẩm khác</span>
                     </label>
                     <label class="flex items-center gap-2 p-2.5 rounded-lg border border-outline-variant hover:bg-surface-container cursor-pointer">
-                        <input type="radio" name="reason" value="Tìm thấy giá tốt hơn ở nơi khác" class="text-primary focus:ring-primary">
+                        <input type="radio" name="reason" value="Tìm thấy giá tốt hơn ở nơi khác" onchange="toggleCustomCancelReason()" class="text-primary focus:ring-primary">
                         <span>Tìm thấy giá tốt hơn ở nơi khác</span>
                     </label>
                     <label class="flex items-center gap-2 p-2.5 rounded-lg border border-outline-variant hover:bg-surface-container cursor-pointer">
-                        <input type="radio" name="reason" value="Đặt nhầm hoặc không còn nhu cầu" class="text-primary focus:ring-primary">
+                        <input type="radio" name="reason" value="Đặt nhầm hoặc không còn nhu cầu" onchange="toggleCustomCancelReason()" class="text-primary focus:ring-primary">
                         <span>Đặt nhầm hoặc không còn nhu cầu</span>
                     </label>
+                    <label class="flex items-center gap-2 p-2.5 rounded-lg border border-outline-variant hover:bg-surface-container cursor-pointer">
+                        <input type="radio" id="reasonOtherRadio" name="reason" value="OTHER" onchange="toggleCustomCancelReason()" class="text-primary focus:ring-primary">
+                        <span>Lý do khác (tự nhập)</span>
+                    </label>
+                </div>
+
+                <div id="customCancelReasonWrapper" class="hidden mt-3">
+                    <textarea id="customCancelReasonInput" name="customReason" rows="3" maxlength="500"
+                              placeholder="Vui lòng nhập lý do hủy đơn hàng của bạn..."
+                              class="w-full px-3 py-2 rounded-xl border border-outline-variant focus:border-primary focus:ring-1 focus:ring-primary text-sm text-on-surface bg-surface-container-lowest outline-none"></textarea>
                 </div>
             </div>
 
@@ -531,11 +545,38 @@
 </div>
 
 <script>
+function toggleCustomCancelReason() {
+    const otherRadio = document.getElementById('reasonOtherRadio');
+    const wrapper = document.getElementById('customCancelReasonWrapper');
+    const input = document.getElementById('customCancelReasonInput');
+    if (!otherRadio || !wrapper || !input) return;
+    if (otherRadio.checked) {
+        wrapper.classList.remove('hidden');
+        input.required = true;
+        input.focus();
+    } else {
+        wrapper.classList.add('hidden');
+        input.required = false;
+    }
+}
+function validateCancelOrderForm() {
+    const otherRadio = document.getElementById('reasonOtherRadio');
+    const input = document.getElementById('customCancelReasonInput');
+    if (otherRadio && otherRadio.checked && (!input || !input.value.trim())) {
+        alert('Vui lòng nhập lý do hủy đơn hàng.');
+        if (input) input.focus();
+        return false;
+    }
+    return true;
+}
 function openCancelModal(orderId, orderCode, phone) {
+    const form = document.getElementById('cancelOrderForm');
+    if (form) form.reset();
     document.getElementById('modalCancelOrderId').value = orderId;
     document.getElementById('modalCancelOrderCodeVal').value = orderCode;
     document.getElementById('modalCancelOrderPhoneVal').value = phone;
     document.getElementById('modalCancelOrderCode').textContent = orderCode;
+    toggleCustomCancelReason();
     document.getElementById('cancelOrderModal').classList.remove('hidden');
 }
 function closeCancelModal() {

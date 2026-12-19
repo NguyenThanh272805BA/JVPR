@@ -7,6 +7,8 @@ import vn.edu.eaut.fruitables.model.entity.ProductModel;
 import vn.edu.eaut.fruitables.model.entity.UserModel;
 import vn.edu.eaut.fruitables.service.IOrderService;
 import vn.edu.eaut.fruitables.service.impl.OrderServiceImpl;
+import vn.edu.eaut.fruitables.util.DistanceAndShippingUtil;
+import vn.edu.eaut.fruitables.util.DistanceAndShippingUtil.ShippingCalculationResult;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -92,11 +94,24 @@ public class CheckoutServlet extends HttpServlet {
         UserModel user = (UserModel) session.getAttribute("USERMODEL");
         Long userId = (user != null) ? user.getId() : null;
 
+        // Kiểm tra giỏ hàng sớm trước khi xử lý đặt hàng
+        @SuppressWarnings("unchecked")
+        Map<Long, CartItemDTO> cart = (Map<Long, CartItemDTO>) session.getAttribute("CART");
+        if (cart == null || cart.isEmpty()) {
+            response.sendRedirect(request.getContextPath() + "/cart");
+            return;
+        }
+
         // 2. Lấy thông tin từ form checkout
         String fullName = request.getParameter("fullName");
         String email = request.getParameter("email");
         String phone = request.getParameter("phone");
         String address = request.getParameter("address");
+        String provinceName = request.getParameter("provinceName");
+        String districtName = request.getParameter("districtName");
+        String wardName = request.getParameter("wardName");
+        String streetParam = request.getParameter("street");
+        String savedAddressIdStr = request.getParameter("savedAddressId");
         String notes = request.getParameter("notes");
         String paymentMethod = request.getParameter("paymentMethod"); // COD, VNPAY, MOMO
 
@@ -107,49 +122,70 @@ public class CheckoutServlet extends HttpServlet {
             email = user.getEmail();
         }
 
-        // Lấy các tham số vận chuyển
+        Double addrLat = null;
+        Double addrLng = null;
+        boolean usedSavedAddress = false;
+        if (user != null && savedAddressIdStr != null && !savedAddressIdStr.trim().isEmpty()) {
+            try {
+                Long savedAddrId = Long.parseLong(savedAddressIdStr.trim());
+                vn.edu.eaut.fruitables.dao.IUserAddressDAO uaDAO = new vn.edu.eaut.fruitables.dao.impl.UserAddressDAOImpl();
+                vn.edu.eaut.fruitables.model.entity.UserAddressModel savedAddr = uaDAO.findById(savedAddrId);
+                if (savedAddr != null && savedAddr.getUserId().equals(user.getId())) {
+                    usedSavedAddress = true;
+                    provinceName = savedAddr.getProvince();
+                    districtName = savedAddr.getDistrict();
+                    wardName = savedAddr.getWard();
+                    streetParam = (savedAddr.getStreetAddress() != null && !savedAddr.getStreetAddress().trim().isEmpty())
+                            ? savedAddr.getStreetAddress() : savedAddr.getFullAddress();
+                    if (address == null || address.trim().isEmpty()) {
+                        address = savedAddr.getFullAddress();
+                    }
+                    addrLat = savedAddr.getLatitude();
+                    addrLng = savedAddr.getLongitude();
+                }
+            } catch (Exception ignored) {}
+        }
+
+        // BẮT BUỘC KIỂM TRA TÊN, SĐT & ĐỊA CHỈ GIAO HÀNG HỢP LỆ
+        if (fullName == null || fullName.trim().length() < 2) {
+            session.setAttribute("checkoutError", "Vui lòng nhập họ và tên người nhận hàng!");
+            response.sendRedirect(request.getContextPath() + "/checkout");
+            return;
+        }
+        String phoneDigits = phone != null ? phone.replaceAll("[^0-9]", "") : "";
+        if (phoneDigits.length() < 9 || phoneDigits.length() > 12) {
+            session.setAttribute("checkoutError", "Vui lòng nhập số điện thoại liên hệ hợp lệ (9 - 12 chữ số)!");
+            response.sendRedirect(request.getContextPath() + "/checkout");
+            return;
+        }
+        String trimmedAddress = address != null ? address.trim() : "";
+        boolean hasProvinceOrSaved = usedSavedAddress || (provinceName != null && !provinceName.trim().isEmpty());
+        if (trimmedAddress.length() < 5
+                || (!hasProvinceOrSaved && trimmedAddress.length() < 10)
+                || !DistanceAndShippingUtil.hasValidLocationInput(provinceName, districtName, wardName, trimmedAddress, addrLat, addrLng)) {
+            session.setAttribute("checkoutError", "Vui lòng chọn đầy đủ Tỉnh/Thành, Quận/Huyện, Phường/Xã và nhập địa chỉ giao hàng chi tiết trước khi đặt hàng!");
+            response.sendRedirect(request.getContextPath() + "/checkout");
+            return;
+        }
+        address = trimmedAddress;
+        fullName = fullName.trim();
+        phone = phone.trim();
+
+        String streetForDist = (streetParam != null && !streetParam.trim().isEmpty()) ? streetParam.trim() : address;
+        double distanceKm = DistanceAndShippingUtil.estimateDistance(provinceName, districtName, wardName, streetForDist, addrLat, addrLng);
         double shippingFee = 0.0;
-        double distanceKm = 0.0;
         double shippingDiscount = 0.0;
-
-        try {
-            String sFee = request.getParameter("shippingFee");
-            if (sFee != null && !sFee.trim().isEmpty()) {
-                shippingFee = Double.parseDouble(sFee.trim());
-            } else if (session.getAttribute("SHIPPING_RAW_FEE") != null) {
-                shippingFee = (Double) session.getAttribute("SHIPPING_RAW_FEE");
-            }
-        } catch (Exception ignored) {}
-
-        try {
-            String sDist = request.getParameter("distanceKm");
-            if (sDist != null && !sDist.trim().isEmpty()) {
-                distanceKm = Double.parseDouble(sDist.trim());
-            } else if (session.getAttribute("SHIPPING_DISTANCE_KM") != null) {
-                distanceKm = (Double) session.getAttribute("SHIPPING_DISTANCE_KM");
-            }
-        } catch (Exception ignored) {}
-
-        try {
-            String sDisc = request.getParameter("shippingDiscount");
-            if (sDisc != null && !sDisc.trim().isEmpty()) {
-                shippingDiscount = Double.parseDouble(sDisc.trim());
-            } else if (session.getAttribute("SHIPPING_DISCOUNT") != null) {
-                shippingDiscount = (Double) session.getAttribute("SHIPPING_DISCOUNT");
-            }
-        } catch (Exception ignored) {}
-
-        double finalShippingFee = Math.max(0.0, shippingFee - shippingDiscount);
+        double finalShippingFee = 0.0;
 
         // TỰ ĐỘNG LƯU ĐỊA CHỈ VÀO SỔ ĐỊA CHỈ CHO KHÁCH ĐÃ CÓ TÀI KHOẢN
-        if (user != null && address != null && !address.trim().isEmpty()) {
+        if (user != null && !address.isEmpty()) {
             try {
                 vn.edu.eaut.fruitables.dao.IUserAddressDAO userAddressDAO = new vn.edu.eaut.fruitables.dao.impl.UserAddressDAOImpl();
                 List<vn.edu.eaut.fruitables.model.entity.UserAddressModel> existingAddrs = userAddressDAO.findByUserId(user.getId());
                 boolean exists = false;
                 if (existingAddrs != null) {
                     for (vn.edu.eaut.fruitables.model.entity.UserAddressModel ea : existingAddrs) {
-                        if (ea.getFullAddress() != null && ea.getFullAddress().trim().equalsIgnoreCase(address.trim())) {
+                        if (ea.getFullAddress() != null && ea.getFullAddress().trim().equalsIgnoreCase(address)) {
                             exists = true;
                             break;
                         }
@@ -158,23 +194,20 @@ public class CheckoutServlet extends HttpServlet {
                 if (!exists) {
                     vn.edu.eaut.fruitables.model.entity.UserAddressModel newAddr = new vn.edu.eaut.fruitables.model.entity.UserAddressModel();
                     newAddr.setUserId(user.getId());
-                    newAddr.setRecipientName(fullName != null && !fullName.trim().isEmpty() ? fullName.trim() : user.getFullName());
-                    newAddr.setPhone(phone != null && !phone.trim().isEmpty() ? phone.trim() : user.getPhone());
-                    newAddr.setProvince(request.getParameter("provinceName") != null ? request.getParameter("provinceName") : "");
-                    newAddr.setDistrict(request.getParameter("districtName") != null ? request.getParameter("districtName") : "");
-                    newAddr.setWard(request.getParameter("wardName") != null ? request.getParameter("wardName") : "");
-                    newAddr.setStreetAddress(request.getParameter("street") != null && !request.getParameter("street").trim().isEmpty() ? request.getParameter("street").trim() : address.trim());
-                    newAddr.setFullAddress(address.trim());
+                    newAddr.setRecipientName(fullName);
+                    newAddr.setPhone(phone);
+                    newAddr.setProvince(provinceName != null ? provinceName.trim() : "");
+                    newAddr.setDistrict(districtName != null ? districtName.trim() : "");
+                    newAddr.setWard(wardName != null ? wardName.trim() : "");
+                    newAddr.setStreetAddress(streetParam != null && !streetParam.trim().isEmpty() ? streetParam.trim() : address);
+                    newAddr.setFullAddress(address);
                     newAddr.setIsDefault(existingAddrs == null || existingAddrs.isEmpty());
                     userAddressDAO.save(newAddr);
                 }
             } catch (Exception ignored) {}
         }
 
-        // 3. Lấy giỏ hàng từ Session
-        @SuppressWarnings("unchecked")
-        Map<Long, CartItemDTO> cart = (Map<Long, CartItemDTO>) session.getAttribute("CART");
-
+        // 3. Xử lý giỏ hàng & tính toán đơn hàng
         if (cart != null && !cart.isEmpty()) {
             // 0. KIỂM TRA TỒN KHO THỰC TẾ (Ngăn chặn Overselling / Bán âm kho)
             ProductDAOImpl productDAO = new ProductDAOImpl();
@@ -190,10 +223,19 @@ public class CheckoutServlet extends HttpServlet {
             // 1. Tính tổng tiền hàng và tổng thuế VAT thực tế từ giỏ
             double subtotalGoods = 0;
             double totalTax = 0;
+            int totalWeightGram = 0;
+            boolean hasColdChain = false;
+            boolean hasFragileGift = false;
+            boolean hasFreeShippingProduct = false;
 
             for (CartItemDTO item : cart.values()) {
                 subtotalGoods += item.getSubTotal();
                 totalTax += item.getTaxAmount(); // Tiền thuế của từng món
+                int itemWeight = (item.getWeightGram() != null && item.getWeightGram() > 0) ? item.getWeightGram() : 500;
+                totalWeightGram += itemWeight * item.getQuantity();
+                if ("COLD_CHAIN".equalsIgnoreCase(item.getStorageType())) hasColdChain = true;
+                if ("FRAGILE_GIFT".equalsIgnoreCase(item.getStorageType())) hasFragileGift = true;
+                if (Boolean.TRUE.equals(item.getIsFreeShipping())) hasFreeShippingProduct = true;
             }
 
             double totalAmount = subtotalGoods + totalTax;
@@ -202,6 +244,8 @@ public class CheckoutServlet extends HttpServlet {
             String appliedCoupon = (String) session.getAttribute("APPLIED_COUPON_CODE");
             double discountAmount = 0.0;
             boolean couponValid = false;
+            String validatedCouponType = null;
+            double validatedCouponValue = 0.0;
 
             if (appliedCoupon != null && !appliedCoupon.trim().isEmpty()) {
                 String checkCouponSql = "SELECT c.*, p.name AS product_name FROM coupons c LEFT JOIN products p ON c.product_id = p.id WHERE c.code = ?";
@@ -261,6 +305,8 @@ public class CheckoutServlet extends HttpServlet {
 
                             if (isValid) {
                                 couponValid = true;
+                                validatedCouponType = discountType;
+                                validatedCouponValue = discountValue;
                                 if ("FREESHIP".equalsIgnoreCase(discountType)) {
                                     discountAmount = 0.0; // Đã trừ vào finalShippingFee
                                 } else if (specificProductId != null) {
@@ -291,6 +337,22 @@ public class CheckoutServlet extends HttpServlet {
                 totalAmount -= discountAmount;
                 if (totalAmount < 0) totalAmount = 0;
             }
+
+            // Tính toán lại cước vận chuyển chính xác phía Server (tránh sai lệch hoặc giả mạo tham số client)
+            ShippingCalculationResult shipResult = DistanceAndShippingUtil.calculateShipping(
+                    distanceKm,
+                    totalWeightGram,
+                    hasColdChain,
+                    hasFragileGift,
+                    hasFreeShippingProduct,
+                    subtotalGoods,
+                    validatedCouponType,
+                    validatedCouponValue
+            );
+            distanceKm = shipResult.distanceKm;
+            shippingFee = shipResult.rawShippingFee;
+            shippingDiscount = shipResult.shippingDiscount;
+            finalShippingFee = shipResult.finalShippingFee;
 
             // Cộng tiền phí vận chuyển thực tế vào tổng tiền đơn hàng
             totalAmount += finalShippingFee;
@@ -342,6 +404,12 @@ public class CheckoutServlet extends HttpServlet {
             String finalNotes = notes != null ? notes.trim() : "";
             if (couponValid && appliedCoupon != null && !appliedCoupon.trim().isEmpty()) {
                 finalNotes = finalNotes.isEmpty() ? "[VOUCHER:" + appliedCoupon.trim() + "]" : finalNotes + " [VOUCHER:" + appliedCoupon.trim() + "]";
+            }
+            if (cart.containsKey(99L)) {
+                String giftNote = (String) session.getAttribute("CUSTOM_GIFT_BASKET_NOTE");
+                if (giftNote != null && !giftNote.trim().isEmpty()) {
+                    finalNotes = finalNotes.isEmpty() ? giftNote.trim() : finalNotes + " | " + giftNote.trim();
+                }
             }
 
             // ĐÓNG GÓI MODEL ĐỂ GỌI SERVICE LƯU DB

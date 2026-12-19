@@ -108,9 +108,14 @@ public class OrderServiceImpl implements IOrderService {
 
     @Override
     public void updateOrderStatus(Long orderId, String status) {
+        updateOrderStatus(orderId, status, null);
+    }
+
+    @Override
+    public void updateOrderStatus(Long orderId, String status, String cancelReason) {
         OrderModel order = orderDAO.findById(orderId);
         // Cập nhật trạng thái và tự động hoàn trả tồn kho nếu là CANCELLED hoặc RETURNED trong cùng 1 Transaction
-        orderDAO.updateStatusAndRestoreStock(orderId, status);
+        orderDAO.updateStatusAndRestoreStock(orderId, status, cancelReason);
 
         if (order != null) {
             // Gửi email & thông báo khi đơn đang giao (SHIPPING)
@@ -199,6 +204,11 @@ public class OrderServiceImpl implements IOrderService {
     @Override
     public boolean cancelOrderAndRestoreStock(Long orderId) {
         return orderDAO.cancelOrderAndRestoreStock(orderId);
+    }
+
+    @Override
+    public boolean cancelOrderAndRestoreStock(Long orderId, String cancelReason) {
+        return orderDAO.cancelOrderAndRestoreStock(orderId, cancelReason);
     }
 
     @Override

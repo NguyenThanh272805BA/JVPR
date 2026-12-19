@@ -8,8 +8,15 @@ import java.util.List;
 public class CategoryDAOImpl extends AbstractDAO<CategoryModel> implements ICategoryDAO {
     @Override
     public List<CategoryModel> findAll() {
-        String sql = "SELECT c.*, (SELECT COUNT(*) FROM products WHERE category_id = c.id AND status = 1) AS product_count " +
+        String sql = "SELECT c.*, (SELECT COUNT(*) FROM products WHERE category_id = c.id AND status = 1 AND id != 99) AS product_count " +
                      "FROM categories c WHERE c.status = 1 ORDER BY c.id ASC";
+        return query(sql, new CategoryMapper());
+    }
+
+    @Override
+    public List<CategoryModel> findAllForAdmin() {
+        String sql = "SELECT c.*, (SELECT COUNT(*) FROM products WHERE category_id = c.id AND id != 99) AS product_count " +
+                     "FROM categories c ORDER BY c.id ASC";
         return query(sql, new CategoryMapper());
     }
 

@@ -45,11 +45,27 @@
             </div>
         </c:if>
 
-        <form id="checkoutForm" action="${pageContext.request.contextPath}/checkout" method="POST" class="flex flex-col lg:flex-row gap-8 items-start">
+        <!-- Thông báo lỗi từ Server khi đặt hàng thiếu thông tin -->
+        <c:if test="${not empty sessionScope.checkoutError}">
+            <div class="mb-6 bg-red-50 border border-red-200 text-red-800 px-5 py-4 rounded-2xl flex items-center gap-3 shadow-sm">
+                <span class="material-symbols-outlined text-red-600 text-2xl flex-shrink-0">error</span>
+                <span class="text-sm font-bold"><c:out value="${sessionScope.checkoutError}"/></span>
+            </div>
+            <c:remove var="checkoutError" scope="session"/>
+        </c:if>
+
+        <!-- Cảnh báo validate Client-side -->
+        <div id="checkoutValidationAlert" class="hidden mb-6 bg-red-50 border border-red-200 text-red-800 px-5 py-4 rounded-2xl flex items-center gap-3 shadow-sm">
+            <span class="material-symbols-outlined text-red-600 text-2xl flex-shrink-0">warning</span>
+            <span id="checkoutValidationText" class="text-sm font-bold"></span>
+        </div>
+
+        <form id="checkoutForm" action="${pageContext.request.contextPath}/checkout" method="POST" class="flex flex-col lg:flex-row gap-8 items-start" novalidate>
             <!-- Hidden inputs lưu thông tin vận chuyển & địa chỉ gửi về Server -->
             <input type="hidden" name="shippingFee" id="inputShippingFee" value="0">
             <input type="hidden" name="distanceKm" id="inputDistanceKm" value="0">
             <input type="hidden" name="shippingDiscount" id="inputShippingDiscount" value="0">
+            <input type="hidden" name="savedAddressId" id="inputSavedAddressId" value="">
             <input type="hidden" name="provinceName" id="inputProvinceName" value="">
             <input type="hidden" name="districtName" id="inputDistrictName" value="">
             <input type="hidden" name="wardName" id="inputWardName" value="">
@@ -140,8 +156,8 @@
                             </select>
                         </div>
 
-                        <input type="text" id="street" name="street" placeholder="Số nhà, tên ngõ, tên đường..." class="w-full px-4 py-2.5 rounded-xl border border-outline-variant focus:border-primary outline-none bg-surface-container-lowest text-on-surface text-sm mb-2">
-                        <input type="hidden" name="address" id="fullAddress" value="${sessionScope.USERMODEL != null ? sessionScope.USERMODEL.address : ''}" required>
+                        <input type="text" id="street" name="street" placeholder="Số nhà, tên ngõ, tên đường (Bắt buộc)..." class="w-full px-4 py-2.5 rounded-xl border border-outline-variant focus:border-primary outline-none bg-surface-container-lowest text-on-surface text-sm mb-2">
+                        <input type="hidden" name="address" id="fullAddress" value="">
 
                         <c:if test="${not empty sessionScope.USERMODEL}">
                             <div class="mt-2 flex items-center gap-2">
@@ -276,7 +292,12 @@
                                         </span>
                                     </div>
                                     <div class="flex flex-col">
-                                        <span class="font-medium text-on-surface line-clamp-1 max-w-[150px]"><c:out value="${item.name}"/></span>
+                                        <span class="font-medium text-on-surface line-clamp-1 max-w-[165px]"><c:out value="${item.name}"/></span>
+                                        <c:if test="${not empty item.origin}">
+                                            <span class="text-[10px] text-emerald-700 font-medium line-clamp-1 max-w-[175px]">
+                                                📍 <c:out value="${item.origin}"/><c:if test="${not empty item.certification}"> • <c:out value="${item.certification}"/></c:if>
+                                            </span>
+                                        </c:if>
                                         <span class="text-[10px] text-on-surface-variant">
                                             <c:if test="${item.storageType == 'COLD_CHAIN'}">❄️ Ướp lạnh</c:if>
                                             <c:if test="${item.storageType == 'FRAGILE_GIFT'}">🎁 Hộp quà</c:if>
@@ -408,9 +429,13 @@
         const inputShippingFee = document.getElementById('inputShippingFee');
         const inputDistanceKm = document.getElementById('inputDistanceKm');
         const inputShippingDiscount = document.getElementById('inputShippingDiscount');
+        const inputSavedAddressId = document.getElementById('inputSavedAddressId');
         const inputProvinceName = document.getElementById('inputProvinceName');
         const inputDistrictName = document.getElementById('inputDistrictName');
         const inputWardName = document.getElementById('inputWardName');
+        const checkoutForm = document.getElementById('checkoutForm');
+        const checkoutValidationAlert = document.getElementById('checkoutValidationAlert');
+        const checkoutValidationText = document.getElementById('checkoutValidationText');
 
         const shippingDistanceDisplay = document.getElementById('shippingDistanceDisplay');
         const shippingWeightDisplay = document.getElementById('shippingWeightDisplay');
@@ -453,14 +478,18 @@
                 provincesData.forEach(p => provinceSelect.add(new Option(p.name, p.code)));
 
                 provinceSelect.addEventListener('change', function() {
+                    if (savedAddressSelect) savedAddressSelect.value = '';
+                    if (inputSavedAddressId) inputSavedAddressId.value = '';
                     districtSelect.length = 1;
                     wardSelect.length = 1;
-                    districtSelect.disabled = false;
+                    districtSelect.disabled = !this.value;
                     wardSelect.disabled = true;
 
                     const provCode = this.value;
                     const provObj = provincesData.find(p => p.code == provCode);
                     inputProvinceName.value = provObj ? provObj.name : '';
+                    inputDistrictName.value = '';
+                    inputWardName.value = '';
 
                     if (provObj && provObj.districts) {
                         provObj.districts.forEach(d => districtSelect.add(new Option(d.name, d.code)));
@@ -470,14 +499,17 @@
                 });
 
                 districtSelect.addEventListener('change', function() {
+                    if (savedAddressSelect) savedAddressSelect.value = '';
+                    if (inputSavedAddressId) inputSavedAddressId.value = '';
                     wardSelect.length = 1;
-                    wardSelect.disabled = false;
+                    wardSelect.disabled = !this.value;
 
                     const provCode = provinceSelect.value;
                     const distCode = this.value;
                     const provObj = provincesData.find(p => p.code == provCode);
                     const distObj = provObj?.districts.find(d => d.code == distCode);
                     inputDistrictName.value = distObj ? distObj.name : '';
+                    inputWardName.value = '';
 
                     if (distObj && distObj.wards) {
                         distObj.wards.forEach(w => wardSelect.add(new Option(w.name, w.code)));
@@ -487,6 +519,8 @@
                 });
 
                 wardSelect.addEventListener('change', function() {
+                    if (savedAddressSelect) savedAddressSelect.value = '';
+                    if (inputSavedAddressId) inputSavedAddressId.value = '';
                     const provCode = provinceSelect.value;
                     const distCode = districtSelect.value;
                     const wardCode = this.value;
@@ -500,6 +534,10 @@
                 });
 
                 streetInput.addEventListener('input', function() {
+                    if (savedAddressSelect && savedAddressSelect.value) {
+                        savedAddressSelect.value = '';
+                    }
+                    if (inputSavedAddressId) inputSavedAddressId.value = '';
                     updateFullAddress();
                     scheduleShippingCalculation();
                 });
@@ -508,13 +546,24 @@
                 if (savedAddressSelect && savedAddressSelect.value) {
                     applySavedAddress(savedAddressSelect.options[savedAddressSelect.selectedIndex]);
                 } else {
-                    // Mặc định tính ship ngay cho khu vực nội thành
                     requestShippingCalculation();
                 }
             })
             .catch(err => {
                 console.warn('Lỗi tải danh mục Tỉnh Thành từ CDN:', err);
-                requestShippingCalculation();
+                streetInput.addEventListener('input', function() {
+                    if (savedAddressSelect && savedAddressSelect.value) {
+                        savedAddressSelect.value = '';
+                    }
+                    if (inputSavedAddressId) inputSavedAddressId.value = '';
+                    fullAddressInput.value = streetInput.value.trim();
+                    scheduleShippingCalculation();
+                });
+                if (savedAddressSelect && savedAddressSelect.value) {
+                    applySavedAddress(savedAddressSelect.options[savedAddressSelect.selectedIndex]);
+                } else {
+                    requestShippingCalculation();
+                }
             });
 
         // Xử lý khi chọn từ sổ địa chỉ đã lưu
@@ -523,6 +572,14 @@
                 if (this.value) {
                     const opt = this.options[this.selectedIndex];
                     applySavedAddress(opt);
+                } else {
+                    if (inputSavedAddressId) inputSavedAddressId.value = '';
+                    fullAddressInput.value = '';
+                    inputProvinceName.value = '';
+                    inputDistrictName.value = '';
+                    inputWardName.value = '';
+                    streetInput.value = '';
+                    requestShippingCalculation();
                 }
             });
         }
@@ -530,6 +587,7 @@
         if (btnNewAddress) {
             btnNewAddress.addEventListener('click', function() {
                 if (savedAddressSelect) savedAddressSelect.value = '';
+                if (inputSavedAddressId) inputSavedAddressId.value = '';
                 provinceSelect.value = '';
                 districtSelect.length = 1;
                 districtSelect.disabled = true;
@@ -553,6 +611,7 @@
             const street = opt.getAttribute('data-street');
             const full = opt.getAttribute('data-full');
 
+            if (inputSavedAddressId) inputSavedAddressId.value = opt.value || '';
             if (recipient && fullNameInput) fullNameInput.value = recipient;
             if (phone && phoneInput) phoneInput.value = phone;
             if (full && fullAddressInput) fullAddressInput.value = full;
@@ -581,9 +640,7 @@
             if (districtSelect.value) finalAddress.push(districtName);
             if (provinceSelect.value) finalAddress.push(provinceName);
 
-            if (finalAddress.length > 0) {
-                fullAddressInput.value = finalAddress.join(', ');
-            }
+            fullAddressInput.value = finalAddress.join(', ');
         }
 
         function scheduleShippingCalculation() {
@@ -598,6 +655,7 @@
             const dName = district || inputDistrictName.value || '';
             const wName = ward || inputWardName.value || '';
             const sName = street || streetInput.value.trim() || '';
+            const fAddr = fullAddressInput.value.trim() || '';
             const addrId = addressId || (savedAddressSelect ? savedAddressSelect.value : '');
 
             const params = new URLSearchParams();
@@ -606,6 +664,7 @@
             if (dName) params.append('district', dName);
             if (wName) params.append('ward', wName);
             if (sName) params.append('street', sName);
+            if (fAddr) params.append('fullAddress', fAddr);
 
             shippingBadgeTag.innerText = 'Đang tính toán...';
             shippingBadgeTag.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500 text-white';
@@ -625,8 +684,27 @@
         }
 
         function renderShippingResult(data) {
-            const dist = data.distanceKm || 0;
             const weightKg = ((data.totalWeightGram || 0) / 1000).toFixed(1);
+            shippingWeightDisplay.innerText = weightKg + ' kg';
+
+            if (data.hasAddress === false) {
+                inputShippingFee.value = 0;
+                inputDistanceKm.value = 0;
+                inputShippingDiscount.value = 0;
+                shippingDistanceDisplay.innerText = '-- km';
+                shippingFeeDisplay.innerText = '-- ₫';
+                shippingBadgeTag.innerText = 'Chờ nhập địa chỉ';
+                shippingBadgeTag.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-500 text-white shadow-xs';
+                shippingNoteText.innerText = data.note || 'Vui lòng chọn hoặc nhập địa chỉ giao hàng để tính cước chính xác.';
+                summaryDistanceLabel.innerText = '(Chưa có địa chỉ)';
+                summaryRawShippingFee.innerText = '-- ₫';
+                rowShippingDiscount.classList.add('hidden');
+                currentFinalShippingFee = 0;
+                recalculateGrandTotal();
+                return;
+            }
+
+            const dist = data.distanceKm || 0;
             const rawFee = data.rawShippingFee || 0;
             const shipDiscount = data.shippingDiscount || 0;
             const finalFee = data.finalShippingFee || 0;
@@ -638,7 +716,6 @@
 
             // Cập nhật Card Ước tính vận chuyển
             shippingDistanceDisplay.innerText = dist + ' km';
-            shippingWeightDisplay.innerText = weightKg + ' kg';
             shippingFeeDisplay.innerText = finalFee === 0 ? 'Miễn phí' : formatCurrency(finalFee);
 
             if (finalFee === 0) {
@@ -647,9 +724,12 @@
             } else if (dist <= 15) {
                 shippingBadgeTag.innerText = 'Giao hỏa tốc 1-2h';
                 shippingBadgeTag.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary text-white shadow-xs';
-            } else {
+            } else if (dist <= 60) {
                 shippingBadgeTag.innerText = 'Giao tiêu chuẩn';
                 shippingBadgeTag.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-600 text-white shadow-xs';
+            } else {
+                shippingBadgeTag.innerText = 'Liên tỉnh ướp lạnh';
+                shippingBadgeTag.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-600 text-white shadow-xs';
             }
 
             if (data.note) {
@@ -671,6 +751,85 @@
 
             currentFinalShippingFee = finalFee;
             recalculateGrandTotal();
+        }
+
+        function showCheckoutError(msg, focusEl) {
+            if (checkoutValidationText && checkoutValidationAlert) {
+                checkoutValidationText.textContent = msg;
+                checkoutValidationAlert.classList.remove('hidden');
+                checkoutValidationAlert.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            } else {
+                alert(msg);
+            }
+            if (focusEl) {
+                focusEl.classList.add('border-error', 'ring-2', 'ring-error/20');
+                focusEl.focus();
+            }
+        }
+
+        function clearValidationHighlights() {
+            if (checkoutValidationAlert) checkoutValidationAlert.classList.add('hidden');
+            [fullNameInput, phoneInput, provinceSelect, districtSelect, wardSelect, streetInput].forEach(el => {
+                if (el) el.classList.remove('border-error', 'ring-2', 'ring-error/20');
+            });
+        }
+
+        if (checkoutForm) {
+            checkoutForm.addEventListener('submit', function(e) {
+                clearValidationHighlights();
+
+                const nameVal = fullNameInput ? fullNameInput.value.trim() : '';
+                if (nameVal.length < 2) {
+                    e.preventDefault();
+                    showCheckoutError('Vui lòng nhập họ và tên người nhận hàng!', fullNameInput);
+                    return;
+                }
+
+                const phoneVal = phoneInput ? phoneInput.value.replace(/[^0-9]/g, '') : '';
+                if (phoneVal.length < 9 || phoneVal.length > 12) {
+                    e.preventDefault();
+                    showCheckoutError('Vui lòng nhập số điện thoại liên hệ hợp lệ (9 - 12 chữ số)!', phoneInput);
+                    return;
+                }
+
+                const hasSavedAddr = savedAddressSelect && savedAddressSelect.value;
+                if (hasSavedAddr && fullAddressInput.value.trim().length >= 5) {
+                    return;
+                }
+
+                const provincesLoaded = provinceSelect && provinceSelect.options.length > 1;
+                if (provincesLoaded) {
+                    if (!provinceSelect.value) {
+                        e.preventDefault();
+                        showCheckoutError('Vui lòng chọn Tỉnh/Thành phố giao hàng!', provinceSelect);
+                        return;
+                    }
+                    if (!districtSelect.value) {
+                        e.preventDefault();
+                        showCheckoutError('Vui lòng chọn Quận/Huyện giao hàng!', districtSelect);
+                        return;
+                    }
+                    if (wardSelect.options.length > 1 && !wardSelect.value) {
+                        e.preventDefault();
+                        showCheckoutError('Vui lòng chọn Phường/Xã giao hàng!', wardSelect);
+                        return;
+                    }
+                    if (!streetInput.value.trim() || streetInput.value.trim().length < 3) {
+                        e.preventDefault();
+                        showCheckoutError('Vui lòng nhập số nhà, tên đường cụ thể!', streetInput);
+                        return;
+                    }
+                    updateFullAddress();
+                } else {
+                    const manualAddr = streetInput.value.trim();
+                    if (manualAddr.length < 10) {
+                        e.preventDefault();
+                        showCheckoutError('Vui lòng nhập đầy đủ địa chỉ giao hàng (số nhà, đường, quận/huyện, tỉnh/thành)!', streetInput);
+                        return;
+                    }
+                    fullAddressInput.value = manualAddr;
+                }
+            });
         }
 
         const usePointsCheckbox = document.getElementById('usePointsCheckbox');
