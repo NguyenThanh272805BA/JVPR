@@ -1,10 +1,5 @@
 # Fruitables Web App — Website Bán Nông Sản Sạch Ứng Dụng AI
 
-> **Đồ án chuyên ngành Công nghệ phần mềm — Đề tài 26**  
-> **Đơn vị:** Khoa Công nghệ Thông tin, Trường Đại học Công nghệ Đông Á (EAUT)  
-> **Giảng viên hướng dẫn:** ThS. Lê Tuấn Anh  
-> **Thực hiện:** Nhóm 2 — Nguyễn Kim Thành (DCCNTT14.7)
-
 **Fruitables Web App** là hệ thống thương mại điện tử chuyên biệt cho ngành hàng trái cây tươi và nông sản sạch, xây dựng trên nền tảng **Java 21 Servlet / JSP** theo kiến trúc **MVC phân tầng**, kết nối **MySQL 8.0** qua **HikariCP**. Hệ thống khép kín quy trình vận hành giữa 3 phân hệ (**Khách hàng**, **Quản trị viên / Nhân viên bán hàng**, **Nhân viên giao vận**) và tích hợp **Google Gemini AI** kèm cơ chế bảo vệ tải cao, thanh toán **VNPay / MoMo / COD**, tính phí vận chuyển theo khoảng cách **Haversine** và đặc tính hàng tươi sống.
 
 ---
